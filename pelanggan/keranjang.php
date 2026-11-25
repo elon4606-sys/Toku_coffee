@@ -8,16 +8,12 @@ if (file_exists("../config/notifikasi.php")) {
 }
 
 /* =====================================================
-   CEK SESSION
+   SESSION DAN LOGIN
 ===================================================== */
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-
-/* =====================================================
-   CEK LOGIN CUSTOMER
-===================================================== */
 
 if (!isset($_SESSION['user_id'])) {
     header("Location: ../login/login.php");
@@ -38,23 +34,14 @@ if ($role !== 'customer') {
 if (!function_exists('rupiah')) {
     function rupiah($angka)
     {
-        return 'Rp ' . number_format(
-            (float)$angka,
-            0,
-            ',',
-            '.'
-        );
+        return 'Rp ' . number_format((float)$angka, 0, ',', '.');
     }
 }
 
 if (!function_exists('e')) {
     function e($text)
     {
-        return htmlspecialchars(
-            (string)$text,
-            ENT_QUOTES,
-            'UTF-8'
-        );
+        return htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
     }
 }
 
@@ -64,25 +51,14 @@ if (!function_exists('e')) {
 
 $userId = $_SESSION['user_id'] ?? '';
 
-$namaUser =
-    $_SESSION['full_name']
+$namaUser = $_SESSION['full_name']
     ?? $_SESSION['username']
     ?? 'Pelanggan';
 
-$username =
-    $_SESSION['username']
-    ?? '';
-
-$emailUser =
-    $_SESSION['email']
-    ?? '';
-
-/* =====================================================
-   AMBIL DATA USER DATABASE
-===================================================== */
+$username = $_SESSION['username'] ?? '';
+$emailUser = $_SESSION['email'] ?? '';
 
 if (!empty($userId)) {
-
     $stmtUser = @$conn->prepare("
         SELECT *
         FROM users
@@ -91,38 +67,24 @@ if (!empty($userId)) {
     ");
 
     if ($stmtUser) {
-
-        $stmtUser->bind_param(
-            "i",
-            $userId
-        );
-
+        $stmtUser->bind_param("i", $userId);
         $stmtUser->execute();
 
-        $resultUser =
-            $stmtUser->get_result();
+        $resultUser = $stmtUser->get_result();
 
-        if (
-            $resultUser &&
-            $resultUser->num_rows > 0
-        ) {
-
-            $userData =
-                $resultUser->fetch_assoc();
+        if ($resultUser && $resultUser->num_rows > 0) {
+            $userData = $resultUser->fetch_assoc();
 
             if (!empty($userData['full_name'])) {
-                $namaUser =
-                    $userData['full_name'];
+                $namaUser = $userData['full_name'];
             }
 
             if (!empty($userData['username'])) {
-                $username =
-                    $userData['username'];
+                $username = $userData['username'];
             }
 
             if (!empty($userData['email'])) {
-                $emailUser =
-                    $userData['email'];
+                $emailUser = $userData['email'];
             }
         }
 
@@ -130,20 +92,13 @@ if (!empty($userId)) {
     }
 }
 
-/* =====================================================
-   AVATAR
-===================================================== */
-
 $avatarName = urlencode($namaUser);
 
 /* =====================================================
    INISIALISASI KERANJANG
 ===================================================== */
 
-if (
-    !isset($_SESSION['keranjang']) ||
-    !is_array($_SESSION['keranjang'])
-) {
+if (!isset($_SESSION['keranjang']) || !is_array($_SESSION['keranjang'])) {
     $_SESSION['keranjang'] = [];
 }
 
@@ -152,87 +107,40 @@ if (
 ===================================================== */
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-
-    $action =
-        $_POST['action']
-        ?? '';
-
-    /* =================================================
-       UPDATE QTY
-    ================================================= */
+    $action = $_POST['action'] ?? '';
 
     if ($action === 'update') {
+        $index = isset($_POST['index']) ? (int)$_POST['index'] : -1;
+        $qty = isset($_POST['qty']) ? (int)$_POST['qty'] : 1;
 
-        $index =
-            isset($_POST['index'])
-            ? (int)$_POST['index']
-            : -1;
-
-        $qty =
-            isset($_POST['qty'])
-            ? (int)$_POST['qty']
-            : 1;
-
-        if (
-            isset($_SESSION['keranjang'][$index])
-        ) {
-
+        if (isset($_SESSION['keranjang'][$index])) {
             if ($qty <= 0) {
-
-                unset(
-                    $_SESSION['keranjang'][$index]
-                );
+                unset($_SESSION['keranjang'][$index]);
             } else {
-
-                $_SESSION['keranjang'][$index]['qty']
-                    = min($qty, 99);
+                $_SESSION['keranjang'][$index]['qty'] = min($qty, 99);
             }
         }
 
-        $_SESSION['keranjang'] =
-            array_values(
-                $_SESSION['keranjang']
-            );
+        $_SESSION['keranjang'] = array_values($_SESSION['keranjang']);
 
         header("Location: keranjang.php");
         exit;
     }
-
-    /* =================================================
-       HAPUS PRODUK
-    ================================================= */
 
     if ($action === 'hapus') {
+        $index = isset($_POST['index']) ? (int)$_POST['index'] : -1;
 
-        $index =
-            isset($_POST['index'])
-            ? (int)$_POST['index']
-            : -1;
-
-        if (
-            isset($_SESSION['keranjang'][$index])
-        ) {
-
-            unset(
-                $_SESSION['keranjang'][$index]
-            );
+        if (isset($_SESSION['keranjang'][$index])) {
+            unset($_SESSION['keranjang'][$index]);
         }
 
-        $_SESSION['keranjang'] =
-            array_values(
-                $_SESSION['keranjang']
-            );
+        $_SESSION['keranjang'] = array_values($_SESSION['keranjang']);
 
         header("Location: keranjang.php");
         exit;
     }
 
-    /* =================================================
-       KOSONGKAN KERANJANG
-    ================================================= */
-
     if ($action === 'kosongkan') {
-
         $_SESSION['keranjang'] = [];
 
         unset(
@@ -252,17 +160,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $jumlahKeranjang = 0;
 
-foreach (
-    $_SESSION['keranjang']
-    as $cartItem
-) {
-
-    $qty =
-        (int)(
-            $cartItem['qty']
-            ?? $cartItem['jumlah']
-            ?? 0
-        );
+foreach ($_SESSION['keranjang'] as $cartItem) {
+    $qty = (int)($cartItem['qty'] ?? $cartItem['jumlah'] ?? 0);
 
     if ($qty > 0) {
         $jumlahKeranjang += $qty;
@@ -270,48 +169,24 @@ foreach (
 }
 
 /* =====================================================
-   AMBIL DATA PRODUK DALAM KERANJANG
+   AMBIL DATA PRODUK
 ===================================================== */
 
 $items = [];
-
 $subtotal = 0;
-
 $totalItem = 0;
 
-foreach (
-    $_SESSION['keranjang']
-    as $index => $cartItem
-) {
+foreach ($_SESSION['keranjang'] as $index => $cartItem) {
+    $produkId = $cartItem['id'] ?? $cartItem['id_produk'] ?? null;
+    $qty = (int)($cartItem['qty'] ?? $cartItem['jumlah'] ?? 1);
 
-    $produkId =
-        $cartItem['id']
-        ?? $cartItem['id_produk']
-        ?? null;
-
-    $qty =
-        (int)(
-            $cartItem['qty']
-            ?? $cartItem['jumlah']
-            ?? 1
-        );
-
-    if (
-        !is_numeric($produkId) ||
-        $qty <= 0
-    ) {
+    if (!is_numeric($produkId) || $qty <= 0) {
         continue;
     }
 
-    $produkId =
-        (int)$produkId;
-
-    /* =================================================
-       QUERY PRODUK
-    ================================================= */
+    $produkId = (int)$produkId;
 
     $stmtProduk = @$conn->prepare("
-
         SELECT
             p.id,
             p.nama_produk,
@@ -320,114 +195,57 @@ foreach (
             p.deskripsi,
             p.status,
             k.nama_kategori
-
         FROM produk p
-
-        LEFT JOIN kategori k
-            ON k.id = p.kategori_id
-
+        LEFT JOIN kategori k ON k.id = p.kategori_id
         WHERE p.id = ?
-
         LIMIT 1
-
     ");
 
     if (!$stmtProduk) {
         continue;
     }
 
-    $stmtProduk->bind_param(
-        "i",
-        $produkId
-    );
-
+    $stmtProduk->bind_param("i", $produkId);
     $stmtProduk->execute();
 
-    $resultProduk =
-        $stmtProduk->get_result();
+    $resultProduk = $stmtProduk->get_result();
 
-    if (
-        !$resultProduk ||
-        $resultProduk->num_rows === 0
-    ) {
-
+    if (!$resultProduk || $resultProduk->num_rows === 0) {
         $stmtProduk->close();
-
         continue;
     }
 
-    $produk =
-        $resultProduk->fetch_assoc();
-
+    $produk = $resultProduk->fetch_assoc();
     $stmtProduk->close();
 
-    /* =================================================
-       CEK PRODUK AKTIF
-    ================================================= */
-
-    if (
-        strtolower(
-            trim(
-                $produk['status'] ?? ''
-            )
-        ) !== 'aktif'
-    ) {
+    if (strtolower(trim($produk['status'] ?? '')) !== 'aktif') {
         continue;
     }
 
-    /* =================================================
-       GAMBAR
-    ================================================= */
-
-    $gambar =
-        trim(
-            $produk['gambar']
-                ?? ''
-        );
+    /* GAMBAR */
+    $gambar = trim($produk['gambar'] ?? '');
 
     if (!empty($gambar)) {
-
         if (
             strpos($gambar, 'http://') === 0 ||
             strpos($gambar, 'https://') === 0
         ) {
-
-            // URL tetap digunakan
-
-        } elseif (
-            strpos($gambar, '../upload/') === 0
-        ) {
-
-            // Sudah benar
-
+            // URL gambar tetap digunakan.
+        } elseif (strpos($gambar, '../upload/') === 0) {
+            // Path sudah benar.
         } else {
-
-            $gambar =
-                '../upload/' .
-                basename($gambar);
+            $gambar = '../upload/' . basename($gambar);
         }
     }
 
     if (empty($gambar)) {
-
-        $gambar =
-            '../upload/toku-americano.png';
+        $gambar = '../upload/toku-americano.png';
     }
 
-    /* =================================================
-       KATEGORI
-    ================================================= */
-
-    $kategoriDB =
-        strtolower(
-            trim(
-                $produk['nama_kategori']
-                    ?? ''
-            )
-        );
+    /* KATEGORI */
+    $kategoriDB = strtolower(trim($produk['nama_kategori'] ?? ''));
 
     if ($kategoriDB === 'kopi') {
-
         $kategori = 'Kopi';
     } elseif (
         $kategoriDB === 'minuman' ||
@@ -435,77 +253,33 @@ foreach (
         $kategoriDB === 'non-kopi' ||
         $kategoriDB === 'non kopi'
     ) {
-
         $kategori = 'Non-Kopi';
     } else {
-
-        $kategori =
-            $produk['nama_kategori']
-            ?? 'Umum';
+        $kategori = $produk['nama_kategori'] ?? 'Umum';
     }
 
-    /* =================================================
-       HARGA
-    ================================================= */
-
-    $harga =
-        (float)(
-            $produk['harga']
-            ?? 0
-        );
-
-    $jumlah =
-        $harga * $qty;
+    /* HARGA */
+    $harga = (float)($produk['harga'] ?? 0);
+    $jumlah = $harga * $qty;
 
     $subtotal += $jumlah;
-
     $totalItem += $qty;
 
-    /* =================================================
-       SIMPAN ITEM
-    ================================================= */
-
     $items[] = [
-
-        'index' =>
-        $index,
-
-        'id' =>
-        $produk['id'],
-
-        'nama_produk' =>
-        $produk['nama_produk'],
-
-        'harga' =>
-        $harga,
-
-        'qty' =>
-        $qty,
-
-        'jumlah' =>
-        $jumlah,
-
-        'gambar' =>
-        $gambar,
-
-        'deskripsi' =>
-        $produk['deskripsi']
-            ?? '',
-
-        'kategori' =>
-        $kategori
+        'index' => $index,
+        'id' => $produk['id'],
+        'nama_produk' => $produk['nama_produk'],
+        'harga' => $harga,
+        'qty' => $qty,
+        'jumlah' => $jumlah,
+        'gambar' => $gambar,
+        'deskripsi' => $produk['deskripsi'] ?? '',
+        'kategori' => $kategori
     ];
 }
 
-/* =====================================================
-   JUMLAH PRODUK
-===================================================== */
-
-$jumlahKeranjang =
-    $totalItem;
-
-$jumlahJenisProduk =
-    count($items);
+$jumlahKeranjang = $totalItem;
+$jumlahJenisProduk = count($items);
 
 /* =====================================================
    ONGKIR
@@ -519,342 +293,168 @@ $ongkir = 0;
 
 function hitungPromo($kode, $subtotal, $conn)
 {
-    $kode =
-        strtoupper(
-            trim($kode)
-        );
+    $kode = strtoupper(trim($kode));
 
     $promo = [
-
-        'kode' =>
-        '',
-
-        'nama' =>
-        '',
-
-        'diskon' =>
-        0,
-
-        'pesan' =>
-        '',
-
-        'valid' =>
-        false
+        'kode' => '',
+        'nama' => '',
+        'diskon' => 0,
+        'pesan' => '',
+        'valid' => false
     ];
 
-    /* =================================================
-       KERANJANG KOSONG
-    ================================================= */
-
     if ($subtotal <= 0) {
-
-        $promo['pesan'] =
-            'Keranjang masih kosong.';
-
+        $promo['pesan'] = 'Keranjang masih kosong.';
         return $promo;
     }
 
-    /* =================================================
-       TOKUBARU
-       20% maksimal Rp15.000
-       Minimal Rp50.000
-       Transaksi pertama
-    ================================================= */
-
+    /* TOKUBARU */
     if ($kode === 'TOKUBARU') {
-
         if ($subtotal < 50000) {
-
-            $promo['pesan'] =
-                'Minimal belanja Rp50.000 untuk promo TOKUBARU.';
-
+            $promo['pesan'] = 'Minimal belanja Rp50.000 untuk promo TOKUBARU.';
             return $promo;
         }
 
-        $userId =
-            (int)(
-                $_SESSION['user_id']
-                ?? 0
-            );
-
+        $userId = (int)($_SESSION['user_id'] ?? 0);
         $jumlahPesanan = 0;
 
         if ($userId > 0) {
-
-            $stmt =
-                @$conn->prepare("
-                    SELECT COUNT(*) AS total
-                    FROM pesanan
-                    WHERE user_id = ?
-                    AND status != 'Dibatalkan'
-                ");
+            $stmt = @$conn->prepare("
+                SELECT COUNT(*) AS total
+                FROM pesanan
+                WHERE user_id = ?
+                AND status != 'Dibatalkan'
+            ");
 
             if ($stmt) {
-
-                $stmt->bind_param(
-                    "i",
-                    $userId
-                );
-
+                $stmt->bind_param("i", $userId);
                 $stmt->execute();
 
-                $result =
-                    $stmt->get_result();
+                $result = $stmt->get_result();
+                $data = $result->fetch_assoc();
 
-                $data =
-                    $result->fetch_assoc();
-
-                $jumlahPesanan =
-                    (int)(
-                        $data['total']
-                        ?? 0
-                    );
-
+                $jumlahPesanan = (int)($data['total'] ?? 0);
                 $stmt->close();
             }
         }
 
         if ($jumlahPesanan > 0) {
-
-            $promo['pesan'] =
-                'Promo TOKUBARU hanya untuk transaksi pertama.';
-
+            $promo['pesan'] = 'Promo TOKUBARU hanya untuk transaksi pertama.';
             return $promo;
         }
 
-        $diskon =
-            $subtotal * 0.20;
+        $diskon = min($subtotal * 0.20, 15000);
 
-        $diskon =
-            min(
-                $diskon,
-                15000
-            );
-
-        $promo['kode'] =
-            'TOKUBARU';
-
-        $promo['nama'] =
-            'Diskon 20% Pelanggan Baru';
-
-        $promo['diskon'] =
-            $diskon;
-
-        $promo['valid'] =
-            true;
+        $promo['kode'] = 'TOKUBARU';
+        $promo['nama'] = 'Diskon 20% Pelanggan Baru';
+        $promo['diskon'] = $diskon;
+        $promo['valid'] = true;
 
         return $promo;
     }
 
-    /* =================================================
-       TOKUHEMAT
-       Potongan Rp10.000
-       Minimal Rp75.000
-    ================================================= */
-
+    /* TOKUHEMAT */
     if ($kode === 'TOKUHEMAT') {
-
         if ($subtotal < 75000) {
-
-            $promo['pesan'] =
-                'Minimal belanja Rp75.000 untuk promo TOKUHEMAT.';
-
+            $promo['pesan'] = 'Minimal belanja Rp75.000 untuk promo TOKUHEMAT.';
             return $promo;
         }
 
-        $promo['kode'] =
-            'TOKUHEMAT';
-
-        $promo['nama'] =
-            'Potongan Rp10.000';
-
-        $promo['diskon'] =
-            10000;
-
-        $promo['valid'] =
-            true;
+        $promo['kode'] = 'TOKUHEMAT';
+        $promo['nama'] = 'Potongan Rp10.000';
+        $promo['diskon'] = 10000;
+        $promo['valid'] = true;
 
         return $promo;
     }
 
-    /* =================================================
-       TOKUWEEKEND
-       Diskon 15% maksimal Rp20.000
-       Minimal Rp100.000
-    ================================================= */
-
+    /* TOKUWEEKEND */
     if ($kode === 'TOKUWEEKEND') {
-
         if ($subtotal < 100000) {
-
-            $promo['pesan'] =
-                'Minimal belanja Rp100.000 untuk promo TOKUWEEKEND.';
-
+            $promo['pesan'] = 'Minimal belanja Rp100.000 untuk promo TOKUWEEKEND.';
             return $promo;
         }
 
-        $diskon =
-            $subtotal * 0.15;
+        $diskon = min($subtotal * 0.15, 20000);
 
-        $diskon =
-            min(
-                $diskon,
-                20000
-            );
-
-        $promo['kode'] =
-            'TOKUWEEKEND';
-
-        $promo['nama'] =
-            'Weekend Coffee Sale';
-
-        $promo['diskon'] =
-            $diskon;
-
-        $promo['valid'] =
-            true;
+        $promo['kode'] = 'TOKUWEEKEND';
+        $promo['nama'] = 'Weekend Coffee Sale';
+        $promo['diskon'] = $diskon;
+        $promo['valid'] = true;
 
         return $promo;
     }
 
-    /* =================================================
-       KODE TIDAK DITEMUKAN
-    ================================================= */
-
-    $promo['pesan'] =
-        'Kode promo tidak ditemukan.';
-
+    $promo['pesan'] = 'Kode promo tidak ditemukan.';
     return $promo;
 }
 
 /* =====================================================
-   PESAN PROMO
+   PROSES PROMO
 ===================================================== */
 
 $pesanPromo = '';
-
 $promoBerhasil = false;
-
-/* =====================================================
-   PROSES GUNAKAN PROMO
-===================================================== */
 
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST' &&
     ($_POST['action'] ?? '') === 'gunakan_promo'
 ) {
+    $kodePromo = strtoupper(trim($_POST['kode_promo'] ?? ''));
 
-    $kodePromo =
-        strtoupper(
-            trim(
-                $_POST['kode_promo']
-                    ?? ''
-            )
-        );
-
-    $hasilPromo =
-        hitungPromo(
-            $kodePromo,
-            $subtotal,
-            $conn
-        );
+    $hasilPromo = hitungPromo($kodePromo, $subtotal, $conn);
 
     if ($hasilPromo['valid']) {
+        $_SESSION['promo_code'] = $hasilPromo['kode'];
+        $_SESSION['promo_discount'] = (float)$hasilPromo['diskon'];
+        $_SESSION['promo_name'] = $hasilPromo['nama'];
 
-        $_SESSION['promo_code'] =
-            $hasilPromo['kode'];
-
-        $_SESSION['promo_discount'] =
-            (float)$hasilPromo['diskon'];
-
-        $_SESSION['promo_name'] =
-            $hasilPromo['nama'];
-
-        $pesanPromo =
-            'Promo berhasil digunakan!';
-
-        $promoBerhasil =
-            true;
+        $pesanPromo = 'Promo berhasil digunakan!';
+        $promoBerhasil = true;
     } else {
-
         unset(
             $_SESSION['promo_code'],
             $_SESSION['promo_discount'],
             $_SESSION['promo_name']
         );
 
-        $pesanPromo =
-            $hasilPromo['pesan'];
+        $pesanPromo = $hasilPromo['pesan'];
     }
 }
 
-/* =====================================================
-   HAPUS PROMO
-===================================================== */
-
+/* HAPUS PROMO */
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST' &&
     ($_POST['action'] ?? '') === 'hapus_promo'
 ) {
-
     unset(
         $_SESSION['promo_code'],
         $_SESSION['promo_discount'],
         $_SESSION['promo_name']
     );
 
-    $pesanPromo =
-        'Promo berhasil dihapus.';
+    $pesanPromo = 'Promo berhasil dihapus.';
 }
 
 /* =====================================================
-   AMBIL PROMO AKTIF
+   PROMO AKTIF
 ===================================================== */
 
-$kodePromoAktif =
-    $_SESSION['promo_code']
-    ?? '';
-
-$diskonPromo =
-    (float)(
-        $_SESSION['promo_discount']
-        ?? 0
-    );
-
-$namaPromoAktif =
-    $_SESSION['promo_name']
-    ?? '';
-
-/* =====================================================
-   VALIDASI ULANG PROMO AKTIF
-   Agar promo tidak tetap aktif ketika subtotal
-   sudah tidak memenuhi minimal pembelian.
-===================================================== */
+$kodePromoAktif = $_SESSION['promo_code'] ?? '';
+$diskonPromo = (float)($_SESSION['promo_discount'] ?? 0);
+$namaPromoAktif = $_SESSION['promo_name'] ?? '';
 
 if ($kodePromoAktif !== '') {
-
-    $validasiPromo =
-        hitungPromo(
-            $kodePromoAktif,
-            $subtotal,
-            $conn
-        );
+    $validasiPromo = hitungPromo($kodePromoAktif, $subtotal, $conn);
 
     if ($validasiPromo['valid']) {
+        $diskonPromo = (float)$validasiPromo['diskon'];
 
-        $diskonPromo =
-            (float)$validasiPromo['diskon'];
+        $_SESSION['promo_discount'] = $diskonPromo;
+        $_SESSION['promo_name'] = $validasiPromo['nama'];
 
-        $_SESSION['promo_discount'] =
-            $diskonPromo;
-
-        $_SESSION['promo_name'] =
-            $validasiPromo['nama'];
-
-        $namaPromoAktif =
-            $validasiPromo['nama'];
+        $namaPromoAktif = $validasiPromo['nama'];
     } else {
-
         unset(
             $_SESSION['promo_code'],
             $_SESSION['promo_discount'],
@@ -862,16 +462,10 @@ if ($kodePromoAktif !== '') {
         );
 
         $kodePromoAktif = '';
-
         $diskonPromo = 0;
-
         $namaPromoAktif = '';
     }
 }
-
-/* =====================================================
-   PASTIKAN DISKON TIDAK MELEBIHI SUBTOTAL
-===================================================== */
 
 if ($diskonPromo > $subtotal) {
     $diskonPromo = $subtotal;
@@ -881,80 +475,137 @@ if ($diskonPromo > $subtotal) {
    TOTAL BAYAR
 ===================================================== */
 
-$totalSebelumDiskon =
-    $subtotal + $ongkir;
+$totalSebelumDiskon = $subtotal + $ongkir;
 
-$totalBayar =
-    max(
-        0,
-        $subtotal +
-            $ongkir -
-            $diskonPromo
-    );
+$totalBayar = max(
+    0,
+    $subtotal + $ongkir - $diskonPromo
+);
 
 ?>
 
 <!DOCTYPE html>
-
 <html lang="id">
 
 <head>
-
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0">
+    <title>Keranjang - Toku Coffee</title>
 
-    <title>
-        Keranjang - Toku Coffee
-    </title>
-
-    <!-- GOOGLE FONT -->
-
-    <link
-        rel="preconnect"
-        href="https://fonts.googleapis.com">
-
-    <link
-        rel="preconnect"
-        href="https://fonts.gstatic.com"
-        crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
     <link
         href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap"
         rel="stylesheet">
 
-    <!-- FONT AWESOME -->
-
     <link
         rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
-    <!-- CSS UTAMA -->
-
-    <link
-        rel="stylesheet"
-        href="../css/style.css">
+    <link rel="stylesheet" href="../css/style.css">
 
     <style>
         /* =====================================================
-           HEADER
-        ===================================================== */
+   TOKU COFFEE - KERANJANG
+   DESIGN SYSTEM SAMA DENGAN CHECKOUT.PHP
+===================================================== */
+
+        :root {
+            --cart-main: var(--main-color, #443);
+            --cart-green: var(--green, #527853);
+            --cart-blue: var(--blue, #557a95);
+            --cart-text: #443;
+            --cart-heading: #2d211b;
+            --cart-muted: #777;
+            --cart-background: #faf9f5;
+            --cart-border: #e8e3dc;
+            --cart-white: #fff;
+            --cart-danger: #a94442;
+            --cart-radius: 1.8rem;
+            --cart-shadow: 0 1.5rem 3rem rgba(68, 51, 51, .06);
+        }
+
+        * {
+            box-sizing: border-box;
+            font-family: 'Poppins', sans-serif;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            font-size: 62.5%;
+        }
+
+        body {
+            margin: 0;
+            overflow-x: hidden;
+            background: var(--cart-background);
+            color: var(--cart-text);
+        }
+
+        button,
+        input {
+            font-family: inherit;
+        }
+
+        /* =====================================================
+   HEADER / NAVBAR
+===================================================== */
+
+        .header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 1000;
+
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 2rem;
+
+            padding: 1.8rem 7%;
+            background: rgba(255, 255, 255, .97);
+            border-bottom: .1rem solid rgba(232, 227, 220, .8);
+            box-shadow: 0 .5rem 2rem rgba(68, 51, 51, .04);
+        }
 
         .header .logo {
             display: flex;
             align-items: center;
+            flex-shrink: 0;
+            text-decoration: none;
+            font-size: 2.2rem;
             font-weight: 700;
             letter-spacing: .1rem;
         }
 
         .toku-logo-text {
+            color: var(--cart-heading);
             font-weight: 700;
         }
 
         .toku-logo-text span {
-            color: var(--main-color);
+            color: var(--cart-main);
+        }
+
+        .header .navbar {
+            display: flex;
+            align-items: center;
+            gap: 2.8rem;
+        }
+
+        .header .navbar a {
+            color: var(--cart-text);
+            font-size: 1.4rem;
+            font-weight: 500;
+            text-decoration: none;
+            transition: .2s ease;
+        }
+
+        .header .navbar a:hover {
+            color: var(--cart-green);
         }
 
         .header .user-box {
@@ -963,29 +614,29 @@ $totalBayar =
             gap: 1.5rem;
         }
 
-        /* =====================================================
-           CART HEADER
-        ===================================================== */
-
         .cart-link {
             position: relative;
             width: 4.5rem;
             height: 4.5rem;
+
             display: flex;
             align-items: center;
             justify-content: center;
-            border: .1rem solid #ddd;
-            border-radius: 50%;
+
             background: #fff;
-            color: var(--main-color);
+            border: .1rem solid var(--cart-border);
+            border-radius: 50%;
+
+            color: var(--cart-main);
             font-size: 1.8rem;
             text-decoration: none;
-            transition: .2s linear;
+
+            transition: .2s ease;
         }
 
         .cart-link:hover {
             background: #f5f2ea;
-            border-color: var(--main-color);
+            border-color: var(--cart-main);
             transform: translateY(-2px);
         }
 
@@ -993,22 +644,26 @@ $totalBayar =
             position: absolute;
             top: -.5rem;
             right: -.5rem;
+
             min-width: 2rem;
             height: 2rem;
             padding: 0 .4rem;
+
             display: flex;
             align-items: center;
             justify-content: center;
-            background: #a94442;
+
+            background: var(--cart-danger);
             color: #fff;
             border-radius: 50%;
+
             font-size: 1rem;
             font-weight: 600;
         }
 
         /* =====================================================
-           USER
-        ===================================================== */
+   USER PROFILE
+===================================================== */
 
         .user-info {
             display: flex;
@@ -1016,31 +671,38 @@ $totalBayar =
             gap: 1rem;
         }
 
-        .user-profile-link {
-            display: block;
-            width: 4.5rem;
-            height: 4.5rem;
+        .user-avatar-wrapper {
+            position: relative;
         }
 
-        .user-profile-link img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            border-radius: 50%;
+        .user-profile-btn {
+            display: flex;
+            align-items: center;
+            padding: 0;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+        }
+
+        .user-profile-btn img {
+            width: 4.5rem;
+            height: 4.5rem;
             border: .2rem solid #eee;
+            border-radius: 50%;
+            object-fit: cover;
         }
 
         .user-data h4 {
             margin: 0;
+            color: var(--cart-heading);
             font-size: 1.4rem;
-            color: #333;
             font-weight: 600;
             white-space: nowrap;
         }
 
         .user-data a {
+            color: var(--cart-main);
             font-size: 1.2rem;
-            color: var(--main-color);
             text-decoration: none;
         }
 
@@ -1048,88 +710,24 @@ $totalBayar =
             text-decoration: underline;
         }
 
-        /* =====================================================
-           CART PAGE
-        ===================================================== */
-
-        .cart-page {
-            padding: 13rem 7% 7rem;
-            background: #faf9f5;
-            min-height: 100vh;
-        }
-
-        .cart-header {
-            text-align: center;
-            max-width: 75rem;
-            margin: 0 auto 4rem;
-        }
-
-        .cart-label {
-            display: inline-flex;
-            align-items: center;
-            gap: .7rem;
-            background: #f4efe7;
-            color: var(--main-color);
-            border-radius: 5rem;
-            padding: .7rem 1.6rem;
-            font-size: 1.3rem;
-            font-weight: 600;
-            margin-bottom: 1.2rem;
-        }
-
-        .cart-header h1 {
-            font-size: 3.8rem;
-            color: #2d211b;
-            margin-bottom: 1rem;
-        }
-
-        .cart-header h1 span {
-            color: var(--main-color);
-        }
-
-        .cart-header p {
-            font-size: 1.5rem;
-            color: #777;
-            line-height: 1.7;
-        }
-
-        .user-avatar-wrapper {
-            position: relative;
-        }
-
-        .user-profile-btn {
-            border: none;
-            background: transparent;
-            padding: 0;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-        }
-
-        .user-profile-btn img {
-            width: 42px;
-            height: 42px;
-            border-radius: 50%;
-            object-fit: cover;
-            display: block;
-        }
-
         .user-dropdown {
             position: absolute;
-            top: 52px;
+            top: 5.5rem;
             right: 0;
-            width: 180px;
+            z-index: 9999;
+
+            width: 19rem;
+            padding: .8rem;
+
             background: #fff;
-            border-radius: 10px;
-            padding: 8px;
-            box-shadow: 0 8px 25px rgba(0, 0, 0, .15);
+            border: .1rem solid var(--cart-border);
+            border-radius: 1.2rem;
+            box-shadow: 0 1rem 3rem rgba(0, 0, 0, .12);
 
             opacity: 0;
             visibility: hidden;
-            transform: translateY(-8px);
-
+            transform: translateY(-.8rem);
             transition: .25s ease;
-            z-index: 9999;
         }
 
         .user-dropdown.active {
@@ -1141,14 +739,14 @@ $totalBayar =
         .user-dropdown a {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 1rem;
 
-            padding: 11px 12px;
-            border-radius: 7px;
+            padding: 1.1rem 1.2rem;
 
+            color: var(--cart-text);
+            border-radius: .8rem;
+            font-size: 1.3rem;
             text-decoration: none;
-            color: #443;
-            font-size: 14px;
         }
 
         .user-dropdown a:hover {
@@ -1156,28 +754,137 @@ $totalBayar =
         }
 
         .user-dropdown .logout-link {
-            color: #a94442;
+            color: var(--cart-danger);
         }
 
         .user-dropdown .logout-link:hover {
             background: #fff0ef;
         }
 
+        #menu-btn {
+            display: none;
+            color: var(--cart-main);
+            font-size: 2.5rem;
+            cursor: pointer;
+        }
+
         /* =====================================================
-           PROMO BOX
-        ===================================================== */
+   CART HERO
+===================================================== */
+
+        .cart-page {
+            min-height: 100vh;
+            padding: 12rem 7% 7rem;
+            background: var(--cart-background);
+        }
+
+        .cart-header {
+            max-width: 75rem;
+            margin: 0 auto 3.5rem;
+            text-align: center;
+        }
+
+        .cart-label {
+            display: inline-flex;
+            align-items: center;
+            gap: .7rem;
+
+            margin-bottom: 1.2rem;
+            padding: .7rem 1.6rem;
+
+            background: #f4efe7;
+            color: var(--cart-main);
+            border-radius: 5rem;
+
+            font-size: 1.3rem;
+            font-weight: 600;
+        }
+
+        .cart-header h1 {
+            margin: 0 0 1rem;
+            color: var(--cart-heading);
+            font-size: 3.5rem;
+            font-weight: 700;
+        }
+
+        .cart-header h1 span {
+            color: var(--cart-main);
+        }
+
+        .cart-header p {
+            margin: 0;
+            color: var(--cart-muted);
+            font-size: 1.5rem;
+            line-height: 1.7;
+        }
+
+        /* =====================================================
+   CHECKOUT STEPS
+===================================================== */
+
+        .cart-step {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+            margin-bottom: 3.5rem;
+        }
+
+        .step-item {
+            display: flex;
+            align-items: center;
+            gap: .7rem;
+            color: #aaa;
+            font-size: 1.3rem;
+            font-weight: 500;
+        }
+
+        .step-item.active {
+            color: var(--cart-main);
+            font-weight: 600;
+        }
+
+        .step-number {
+            width: 3rem;
+            height: 3rem;
+
+            display: flex;
+            align-items: center;
+            justify-content: center;
+
+            background: #eee;
+            color: #777;
+            border-radius: 50%;
+
+            font-size: 1.2rem;
+            font-weight: 600;
+        }
+
+        .step-item.active .step-number {
+            background: var(--cart-main);
+            color: #fff;
+        }
+
+        .step-line {
+            width: 4rem;
+            height: .1rem;
+            background: #ddd;
+        }
+
+        /* =====================================================
+   PROMO CARD
+===================================================== */
 
         .promo-box {
             max-width: 120rem;
             margin: 0 auto 3rem;
-            background: linear-gradient(135deg,
-                    #fff8ed,
-                    #fff);
-            border: .1rem solid #ead9c3;
-            border-radius: 1.8rem;
-            padding: 2rem 2.5rem;
-            box-shadow:
-                0 .8rem 2rem rgba(68, 51, 51, .04);
+            padding: 2.5rem;
+
+            background: #fff;
+            border: .1rem solid var(--cart-border);
+            border-radius: var(--cart-radius);
+            box-shadow: var(--cart-shadow);
         }
 
         .promo-box-title {
@@ -1190,24 +897,27 @@ $totalBayar =
         .promo-box-title>i {
             width: 4.5rem;
             height: 4.5rem;
+
             display: flex;
             align-items: center;
             justify-content: center;
-            background: #f4e2c7;
-            color: #a76b2f;
+
+            background: #f4f8f2;
+            color: var(--cart-green);
             border-radius: 1.2rem;
             font-size: 1.8rem;
         }
 
         .promo-box-title h3 {
             margin: 0 0 .3rem;
-            color: #2d211b;
+            color: var(--cart-heading);
             font-size: 1.7rem;
+            font-weight: 600;
         }
 
         .promo-box-title p {
             margin: 0;
-            color: #888;
+            color: var(--cart-muted);
             font-size: 1.2rem;
         }
 
@@ -1219,30 +929,34 @@ $totalBayar =
 
         .promo-input input {
             flex: 1;
+            min-width: 0;
             height: 4.8rem;
-            border: .1rem solid #ddd;
-            border-radius: 1rem;
             padding: 0 1.5rem;
-            font-family: inherit;
-            font-size: 1.3rem;
-            outline: none;
+
             background: #fff;
+            border: .1rem solid var(--cart-border);
+            border-radius: 1rem;
+            outline: none;
+
+            font-size: 1.3rem;
             text-transform: uppercase;
+            transition: .2s ease;
         }
 
         .promo-input input:focus {
-            border-color: var(--main-color);
+            border-color: var(--cart-main);
             box-shadow: 0 0 0 .2rem rgba(68, 51, 51, .08);
         }
 
         .promo-input button {
             height: 4.8rem;
+            padding: 0 2rem;
+
+            background: var(--cart-main);
+            color: #fff;
             border: none;
             border-radius: 1rem;
-            padding: 0 2rem;
-            background: var(--main-color);
-            color: #fff;
-            font-family: inherit;
+
             font-size: 1.3rem;
             font-weight: 600;
             cursor: pointer;
@@ -1255,34 +969,40 @@ $totalBayar =
         }
 
         .promo-message {
-            margin-top: 1rem;
-            padding: 1rem 1.2rem;
-            border-radius: .9rem;
-            background: #f7f4ef;
-            color: #6f6259;
-            font-size: 1.2rem;
             display: flex;
             align-items: center;
             gap: .7rem;
+
+            margin-top: 1rem;
+            padding: 1rem 1.2rem;
+
+            background: #f4f8f2;
+            border: .1rem solid #dbe8d5;
+            border-radius: .9rem;
+
+            color: var(--cart-green);
+            font-size: 1.2rem;
         }
 
         .promo-active {
-            margin-top: 1.2rem;
-            padding: 1.2rem 1.5rem;
-            border-radius: 1rem;
-            background: #eef8ef;
-            border: .1rem solid #cfe5d0;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 1rem;
+
+            margin-top: 1.2rem;
+            padding: 1.2rem 1.5rem;
+
+            background: #f3f8f3;
+            border: .1rem solid #d6e7d6;
+            border-radius: 1rem;
         }
 
         .promo-active strong {
             display: block;
-            color: #3e6f40;
-            font-size: 1.3rem;
             margin-bottom: .3rem;
+            color: var(--cart-green);
+            font-size: 1.3rem;
         }
 
         .promo-active strong i {
@@ -1298,96 +1018,55 @@ $totalBayar =
         .promo-active form button {
             width: 3.5rem;
             height: 3.5rem;
-            border: none;
-            border-radius: .8rem;
+
             background: #fff;
-            color: #a94442;
+            color: var(--cart-danger);
+            border: .1rem solid #eee;
+            border-radius: .8rem;
             cursor: pointer;
             transition: .2s ease;
         }
 
         .promo-active form button:hover {
-            background: #fbeaea;
+            background: #fff0ef;
         }
 
         /* =====================================================
-           STEP
-        ===================================================== */
-
-        .cart-step {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 1rem;
-            margin-bottom: 3.5rem;
-            flex-wrap: wrap;
-        }
-
-        .step-item {
-            display: flex;
-            align-items: center;
-            gap: .7rem;
-            color: #aaa;
-            font-size: 1.3rem;
-            font-weight: 500;
-        }
-
-        .step-item.active {
-            color: var(--main-color);
-            font-weight: 600;
-        }
-
-        .step-number {
-            width: 3rem;
-            height: 3rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 50%;
-            background: #eee;
-            color: #777;
-            font-size: 1.2rem;
-            font-weight: 600;
-        }
-
-        .step-item.active .step-number {
-            background: var(--main-color);
-            color: #fff;
-        }
-
-        .step-line {
-            width: 4rem;
-            height: .1rem;
-            background: #ddd;
-        }
-
-        /* =====================================================
-           CART LAYOUT
-        ===================================================== */
+   CART LAYOUT
+===================================================== */
 
         .cart-layout {
             max-width: 120rem;
             margin: auto;
+
             display: grid;
-            grid-template-columns: minmax(0, 1fr) 36rem;
+            grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr);
             gap: 2.5rem;
             align-items: start;
         }
 
-        .cart-main {
-            background: #fff;
-            border: .1rem solid #e8e3dc;
-            border-radius: 1.8rem;
+        .cart-main,
+        .cart-summary {
             overflow: hidden;
+
+            background: #fff;
+            border: .1rem solid var(--cart-border);
+            border-radius: var(--cart-radius);
+            box-shadow: var(--cart-shadow);
         }
 
+        /* =====================================================
+   CART HEADER CARD
+===================================================== */
+
         .cart-main-header {
-            padding: 2rem 2.5rem;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 1rem;
-            border-bottom: .1rem solid #eee;
+
+            padding: 2.2rem 2.5rem;
+            border-bottom: .1rem solid var(--cart-border);
         }
 
         .cart-main-title {
@@ -1396,42 +1075,46 @@ $totalBayar =
             gap: 1rem;
         }
 
-        .cart-main-title i {
-            width: 4rem;
-            height: 4rem;
+        .cart-main-title>i {
+            width: 4.5rem;
+            height: 4.5rem;
+
             display: flex;
             align-items: center;
             justify-content: center;
-            border-radius: 1rem;
+
             background: #f4efe7;
-            color: var(--main-color);
-            font-size: 1.6rem;
+            color: var(--cart-main);
+            border-radius: 1.2rem;
+            font-size: 1.7rem;
         }
 
         .cart-main-title h2 {
             margin: 0;
-            font-size: 2rem;
-            color: #2d211b;
+            color: var(--cart-heading);
+            font-size: 1.9rem;
+            font-weight: 600;
         }
 
         .cart-main-title span {
             display: block;
+            margin-top: .3rem;
+            color: var(--cart-muted);
             font-size: 1.2rem;
-            color: #888;
-            margin-top: .2rem;
         }
 
         .clear-cart {
-            border: none;
-            background: transparent;
-            color: #a94442;
-            font-family: inherit;
-            font-size: 1.2rem;
-            cursor: pointer;
             display: inline-flex;
             align-items: center;
             gap: .5rem;
+
             padding: .8rem;
+            background: transparent;
+            border: none;
+
+            color: var(--cart-danger);
+            font-size: 1.2rem;
+            cursor: pointer;
         }
 
         .clear-cart:hover {
@@ -1439,8 +1122,8 @@ $totalBayar =
         }
 
         /* =====================================================
-           CART ITEM
-        ===================================================== */
+   CART ITEMS
+===================================================== */
 
         .cart-items {
             padding: .5rem 2.5rem 1rem;
@@ -1449,8 +1132,9 @@ $totalBayar =
         .cart-item {
             display: grid;
             grid-template-columns: 10rem minmax(0, 1fr) auto;
-            gap: 1.8rem;
             align-items: center;
+            gap: 1.8rem;
+
             padding: 2rem 0;
             border-bottom: .1rem solid #eee;
         }
@@ -1462,10 +1146,11 @@ $totalBayar =
         .cart-image {
             width: 10rem;
             height: 10rem;
-            background: #f7f4ef;
-            border-radius: 1.5rem;
             overflow: hidden;
+
+            background: #f7f4ef;
             border: .1rem solid #eee;
+            border-radius: 1.5rem;
         }
 
         .cart-image img {
@@ -1485,27 +1170,32 @@ $totalBayar =
 
         .cart-category {
             display: inline-block;
-            background: #f4efe7;
-            color: var(--main-color);
+            margin-bottom: .7rem;
             padding: .4rem 1rem;
+
+            background: #f4efe7;
+            color: var(--cart-main);
             border-radius: 5rem;
+
             font-size: 1.05rem;
             font-weight: 600;
-            margin-bottom: .7rem;
         }
 
         .cart-info h3 {
+            margin: 0 0 .5rem;
+            color: var(--cart-heading);
             font-size: 1.7rem;
-            color: #2d211b;
-            margin-bottom: .5rem;
+            font-weight: 600;
         }
 
         .cart-info p {
-            color: #888;
+            max-width: 48rem;
+            margin: 0 0 .7rem;
+
+            color: var(--cart-muted);
             font-size: 1.2rem;
             line-height: 1.6;
-            max-width: 48rem;
-            margin-bottom: .7rem;
+
             display: -webkit-box;
             -webkit-line-clamp: 2;
             -webkit-box-orient: vertical;
@@ -1513,13 +1203,18 @@ $totalBayar =
         }
 
         .cart-price {
+            color: var(--cart-main);
             font-size: 1.4rem;
-            color: var(--main-color);
             font-weight: 600;
         }
 
+        /* =====================================================
+   QUANTITY
+===================================================== */
+
         .cart-actions {
             min-width: 14rem;
+
             display: flex;
             flex-direction: column;
             align-items: flex-end;
@@ -1529,18 +1224,21 @@ $totalBayar =
         .quantity-box {
             display: flex;
             align-items: center;
-            border: .1rem solid #ddd;
-            border-radius: 1rem;
             overflow: hidden;
+
             background: #fff;
+            border: .1rem solid var(--cart-border);
+            border-radius: 1rem;
         }
 
         .qty-btn {
             width: 3.5rem;
             height: 3.5rem;
-            border: none;
+
             background: #f8f6f2;
-            color: var(--main-color);
+            color: var(--cart-main);
+            border: none;
+
             font-size: 1.3rem;
             cursor: pointer;
             transition: .2s ease;
@@ -1553,33 +1251,45 @@ $totalBayar =
         .qty-input {
             width: 4rem;
             height: 3.5rem;
+
+            background: #fff;
             border: none;
             border-left: .1rem solid #eee;
             border-right: .1rem solid #eee;
+            outline: none;
+
             text-align: center;
-            font-family: inherit;
+            color: #333;
             font-size: 1.3rem;
             font-weight: 600;
-            color: #333;
-            outline: none;
+
+            appearance: textfield;
+            -moz-appearance: textfield;
+        }
+
+        .qty-input::-webkit-inner-spin-button,
+        .qty-input::-webkit-outer-spin-button {
+            margin: 0;
+            -webkit-appearance: none;
         }
 
         .item-total {
+            color: var(--cart-heading);
             font-size: 1.6rem;
-            color: #2d211b;
             font-weight: 700;
         }
 
         .delete-item {
-            border: none;
-            background: transparent;
-            color: #a94442;
-            cursor: pointer;
-            font-family: inherit;
-            font-size: 1.1rem;
             display: inline-flex;
             align-items: center;
             gap: .5rem;
+
+            background: transparent;
+            border: none;
+            color: var(--cart-danger);
+
+            font-size: 1.1rem;
+            cursor: pointer;
         }
 
         .delete-item:hover {
@@ -1587,62 +1297,65 @@ $totalBayar =
         }
 
         /* =====================================================
-           CONTINUE SHOPPING
-        ===================================================== */
+   CONTINUE SHOPPING
+===================================================== */
 
         .cart-footer-action {
-            padding: 1.5rem 2.5rem 2.5rem;
             display: flex;
             justify-content: flex-start;
+            padding: 1.5rem 2.5rem 2.5rem;
         }
 
         .continue-shopping {
             display: inline-flex;
             align-items: center;
             gap: .7rem;
-            color: var(--main-color);
-            text-decoration: none;
+
+            padding: 1rem 1.5rem;
+
+            background: #fff;
+            border: .1rem solid var(--cart-border);
+            border-radius: 1rem;
+
+            color: var(--cart-main);
             font-size: 1.3rem;
             font-weight: 600;
-            padding: 1rem 1.5rem;
-            border: .1rem solid #ddd;
-            border-radius: 1rem;
+            text-decoration: none;
+
             transition: .2s ease;
         }
 
         .continue-shopping:hover {
             background: #f5f1eb;
-            border-color: var(--main-color);
+            border-color: var(--cart-main);
             transform: translateY(-2px);
         }
 
         /* =====================================================
-           SUMMARY
-        ===================================================== */
+   ORDER SUMMARY
+===================================================== */
 
         .cart-summary {
-            background: #fff;
-            border: .1rem solid #e8e3dc;
-            border-radius: 1.8rem;
-            overflow: hidden;
             position: sticky;
             top: 10rem;
         }
 
         .summary-header {
-            background: var(--main-color);
+            padding: 2.2rem;
+            background: var(--cart-main);
             color: #fff;
-            padding: 2rem 2.2rem;
         }
 
         .summary-header h2 {
+            margin: 0 0 .5rem;
             font-size: 2rem;
-            margin-bottom: .4rem;
+            font-weight: 600;
         }
 
         .summary-header p {
+            margin: 0;
+            color: rgba(255, 255, 255, .8);
             font-size: 1.2rem;
-            opacity: .8;
         }
 
         .summary-body {
@@ -1654,28 +1367,31 @@ $totalBayar =
             align-items: center;
             justify-content: space-between;
             gap: 1rem;
+
             padding: 1rem 0;
-            font-size: 1.3rem;
+
             color: #666;
+            font-size: 1.3rem;
         }
 
         .summary-row strong {
             color: #333;
             font-weight: 600;
+            text-align: right;
         }
 
         .summary-row.shipping strong {
-            color: #527853;
+            color: var(--cart-green);
         }
 
         .summary-row.discount strong {
-            color: #a94442;
+            color: var(--cart-danger);
         }
 
         .summary-divider {
+            margin: 1rem 0;
             border: none;
             border-top: .1rem solid #eee;
-            margin: 1rem 0;
         }
 
         .summary-total {
@@ -1687,33 +1403,41 @@ $totalBayar =
         }
 
         .summary-total span:first-child {
-            font-size: 1.4rem;
             color: #333;
+            font-size: 1.4rem;
             font-weight: 600;
         }
 
         .summary-total span:last-child {
+            color: var(--cart-main);
             font-size: 2rem;
-            color: var(--main-color);
             font-weight: 700;
+            text-align: right;
         }
+
+        /* =====================================================
+   CHECKOUT BUTTON
+===================================================== */
 
         .checkout-btn {
             width: 100%;
+
             display: flex;
             align-items: center;
             justify-content: center;
             gap: .8rem;
-            background: var(--main-color);
+
+            padding: 1.4rem 1.5rem;
+
+            background: var(--cart-main);
             color: #fff;
-            text-decoration: none;
             border: none;
             border-radius: 1rem;
-            padding: 1.4rem 1.5rem;
-            font-family: inherit;
+
             font-size: 1.4rem;
             font-weight: 600;
-            cursor: pointer;
+            text-decoration: none;
+
             transition: .2s ease;
         }
 
@@ -1722,18 +1446,60 @@ $totalBayar =
             transform: translateY(-2px);
         }
 
+        /* =====================================================
+   SHIPPING INFORMATION
+===================================================== */
+
         .free-shipping {
+            display: flex;
+            align-items: flex-start;
+            gap: .7rem;
+
             margin-top: 1.5rem;
             padding: 1rem 1.2rem;
+
+            background: #f4f8f2;
+            border: .1rem solid #dbe8d5;
             border-radius: 1rem;
-            background: #f3f8f3;
-            color: #527853;
+
+            color: var(--cart-green);
             font-size: 1.15rem;
             line-height: 1.5;
-            display: flex;
-            gap: .7rem;
-            align-items: flex-start;
         }
+
+        .free-shipping i {
+            margin-top: .2rem;
+        }
+
+        /* =====================================================
+   PROMO INFORMATION
+===================================================== */
+
+        .promo-info {
+            margin-top: 1.5rem;
+            padding: 1.2rem;
+
+            background: #fff9ed;
+            border: .1rem dashed #e2c28f;
+            border-radius: 1rem;
+        }
+
+        .promo-info h4 {
+            margin: 0 0 .7rem;
+            color: #8a5a20;
+            font-size: 1.2rem;
+        }
+
+        .promo-info p {
+            margin: .4rem 0;
+            color: #806b51;
+            font-size: 1.05rem;
+            line-height: 1.5;
+        }
+
+        /* =====================================================
+   PAYMENT INFORMATION
+===================================================== */
 
         .payment-info {
             margin-top: 1.8rem;
@@ -1742,89 +1508,72 @@ $totalBayar =
         }
 
         .payment-info h4 {
+            margin: 0 0 1rem;
+            color: var(--cart-heading);
             font-size: 1.3rem;
-            color: #333;
-            margin-bottom: 1rem;
         }
 
         .payment-methods {
             display: flex;
-            gap: .7rem;
             flex-wrap: wrap;
+            gap: .7rem;
         }
 
         .payment-method {
-            border: .1rem solid #eee;
-            border-radius: .8rem;
             padding: .7rem 1rem;
+
+            background: #faf9f5;
+            border: .1rem solid var(--cart-border);
+            border-radius: .8rem;
+
             color: #777;
             font-size: 1.1rem;
-            background: #fafafa;
         }
 
         /* =====================================================
-           PROMO INFO
-        ===================================================== */
-
-        .promo-info {
-            margin-top: 1.5rem;
-            padding: 1.2rem;
-            background: #fff9ed;
-            border: .1rem dashed #e2c28f;
-            border-radius: 1rem;
-        }
-
-        .promo-info h4 {
-            color: #8a5a20;
-            font-size: 1.2rem;
-            margin-bottom: .7rem;
-        }
-
-        .promo-info p {
-            margin: .4rem 0;
-            font-size: 1.05rem;
-            color: #806b51;
-            line-height: 1.5;
-        }
-
-        /* =====================================================
-           EMPTY CART
-        ===================================================== */
+   EMPTY CART
+===================================================== */
 
         .empty-cart {
             max-width: 70rem;
             margin: 0 auto;
-            background: #fff;
-            border: .1rem solid #e8e3dc;
-            border-radius: 2rem;
             padding: 6rem 3rem;
+
+            background: #fff;
+            border: .1rem solid var(--cart-border);
+            border-radius: var(--cart-radius);
             text-align: center;
-            box-shadow: 0 1.5rem 3rem rgba(68, 51, 51, .05);
+
+            box-shadow: var(--cart-shadow);
         }
 
         .empty-icon {
             width: 9rem;
             height: 9rem;
-            margin: 0 auto 2rem;
+
             display: flex;
             align-items: center;
             justify-content: center;
-            border-radius: 50%;
+
+            margin: 0 auto 2rem;
+
             background: #f4efe7;
-            color: var(--main-color);
+            color: var(--cart-main);
+            border-radius: 50%;
             font-size: 3.5rem;
         }
 
         .empty-cart h2 {
+            margin: 0 0 1rem;
+            color: var(--cart-heading);
             font-size: 2.5rem;
-            color: #2d211b;
-            margin-bottom: 1rem;
         }
 
         .empty-cart p {
             max-width: 50rem;
             margin: 0 auto 2.5rem;
-            color: #777;
+
+            color: var(--cart-muted);
             font-size: 1.4rem;
             line-height: 1.8;
         }
@@ -1838,45 +1587,148 @@ $totalBayar =
         }
 
         /* =====================================================
-           FOOTER
-        ===================================================== */
+   FOOTER
+===================================================== */
+
+        .footer {
+            padding: 4rem 7% 2rem;
+            background: #fff;
+        }
 
         .footer .box-container {
             display: grid;
-            grid-template-columns:
-                repeat(auto-fit, minmax(25rem, 1fr));
-            gap: 2rem;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 2.5rem;
+        }
+
+        .footer .box h3 {
+            margin: 0 0 1.5rem;
+            color: var(--cart-heading);
+            font-size: 1.7rem;
+            font-weight: 600;
+            text-transform: capitalize;
+        }
+
+        .footer .box a {
+            display: block;
+            margin: 1rem 0;
+
+            color: var(--cart-muted);
+            font-size: 1.3rem;
+            text-decoration: none;
+
+            transition: .2s ease;
+        }
+
+        .footer .box a:hover {
+            padding-left: .5rem;
+            color: var(--cart-green);
+        }
+
+        .footer .box a i {
+            width: 2rem;
+            color: var(--cart-main);
+        }
+
+        .footer .credit {
+            margin-top: 3rem;
+            padding-top: 2rem;
+
+            border-top: .1rem solid var(--cart-border);
+
+            color: var(--cart-muted);
+            font-size: 1.2rem;
+            text-align: center;
+        }
+
+        .footer .credit span {
+            color: var(--cart-main);
+            font-weight: 600;
         }
 
         /* =====================================================
-           RESPONSIVE
-        ===================================================== */
+   RESPONSIVE - LAPTOP
+===================================================== */
 
-        @media (max-width: 1000px) {
-
+        @media (max-width: 1100px) {
             .cart-layout {
-                grid-template-columns: 1fr;
+                grid-template-columns: minmax(0, 1fr);
             }
 
             .cart-summary {
                 position: static;
             }
+
+            .header {
+                padding-right: 4%;
+                padding-left: 4%;
+            }
         }
 
-        @media (max-width: 800px) {
+        /* =====================================================
+   RESPONSIVE - TABLET
+===================================================== */
 
-            .cart-page {
-                padding-left: 4%;
-                padding-right: 4%;
+        @media (max-width: 768px) {
+            .header {
+                padding: 1.5rem 4%;
+            }
+
+            #menu-btn {
+                display: block;
+                order: 3;
+            }
+
+            .header .navbar {
+                position: absolute;
+                top: 100%;
+                left: 0;
+                right: 0;
+
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 0;
+
+                padding: 1rem 4% 2rem;
+
+                background: #fff;
+                border-top: .1rem solid var(--cart-border);
+                box-shadow: 0 1rem 2rem rgba(68, 51, 51, .06);
+
+                opacity: 0;
+                visibility: hidden;
+                transform: translateY(-1rem);
+                transition: .2s ease;
+            }
+
+            .header .navbar.active {
+                opacity: 1;
+                visibility: visible;
+                transform: translateY(0);
+            }
+
+            .header .navbar a {
+                width: 100%;
+                padding: 1.2rem 0;
+                border-bottom: .1rem solid #f1eee9;
+            }
+
+            .header .user-box {
+                margin-left: auto;
             }
 
             .user-data {
                 display: none;
             }
 
+            .cart-page {
+                padding-right: 4%;
+                padding-left: 4%;
+            }
+
             .cart-item {
-                grid-template-columns:
-                    8rem minmax(0, 1fr);
+                grid-template-columns: 8rem minmax(0, 1fr);
                 gap: 1.3rem;
             }
 
@@ -1888,21 +1740,53 @@ $totalBayar =
             .cart-actions {
                 grid-column: 1 / -1;
                 width: 100%;
+
                 flex-direction: row;
                 align-items: center;
                 justify-content: space-between;
+
                 padding-left: 9.3rem;
             }
 
             .promo-input {
                 max-width: none;
             }
+
+            .footer .box-container {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
         }
 
-        @media (max-width: 600px) {
+        /* =====================================================
+   RESPONSIVE - MOBILE
+===================================================== */
+
+        @media (max-width: 550px) {
+            .header {
+                gap: 1rem;
+                padding: 1.3rem 4%;
+            }
+
+            .header .logo {
+                font-size: 1.8rem;
+            }
 
             .header .user-box {
                 gap: .8rem;
+            }
+
+            .cart-link {
+                width: 4rem;
+                height: 4rem;
+            }
+
+            .user-profile-btn img {
+                width: 4rem;
+                height: 4rem;
+            }
+
+            .cart-page {
+                padding-top: 10.5rem;
             }
 
             .cart-header h1 {
@@ -1930,18 +1814,17 @@ $totalBayar =
             }
 
             .cart-items {
-                padding-left: 1.7rem;
                 padding-right: 1.7rem;
+                padding-left: 1.7rem;
             }
 
             .cart-footer-action {
-                padding-left: 1.7rem;
                 padding-right: 1.7rem;
+                padding-left: 1.7rem;
             }
 
             .cart-item {
-                grid-template-columns:
-                    7.5rem minmax(0, 1fr);
+                grid-template-columns: 7.5rem minmax(0, 1fr);
             }
 
             .cart-image {
@@ -1962,21 +1845,21 @@ $totalBayar =
                 flex-wrap: wrap;
             }
 
-            .cart-summary {
-                border-radius: 1.5rem;
-            }
-
             .summary-body {
                 padding: 1.8rem;
             }
+
+            .footer {
+                padding-right: 4%;
+                padding-left: 4%;
+            }
         }
 
+        /* =====================================================
+   RESPONSIVE - SMALL MOBILE
+===================================================== */
+
         @media (max-width: 450px) {
-
-            .cart-page {
-                padding-top: 11rem;
-            }
-
             .cart-header h1 {
                 font-size: 2.6rem;
             }
@@ -1990,6 +1873,7 @@ $totalBayar =
             }
 
             .step-item {
+                gap: .5rem;
                 font-size: 1rem;
             }
 
@@ -2007,8 +1891,7 @@ $totalBayar =
             }
 
             .cart-item {
-                grid-template-columns:
-                    6.5rem minmax(0, 1fr);
+                grid-template-columns: 6.5rem minmax(0, 1fr);
             }
 
             .cart-image {
@@ -2036,73 +1919,111 @@ $totalBayar =
             .promo-active {
                 align-items: flex-start;
             }
+
+            .summary-total span:last-child {
+                font-size: 1.7rem;
+            }
+
+            .footer .box-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* =====================================================
+   RESPONSIVE - EXTRA SMALL
+===================================================== */
+
+        @media (max-width: 350px) {
+            .header .logo {
+                font-size: 1.6rem;
+            }
+
+            .cart-header h1 {
+                font-size: 2.3rem;
+            }
+
+            .cart-main-header {
+                gap: .5rem;
+                padding: 1.3rem;
+            }
+
+            .cart-main-title {
+                gap: .6rem;
+            }
+
+            .cart-main-title>i {
+                width: 3.5rem;
+                height: 3.5rem;
+            }
+
+            .cart-items {
+                padding-right: 1.3rem;
+                padding-left: 1.3rem;
+            }
+
+            .cart-item {
+                grid-template-columns: 5.5rem minmax(0, 1fr);
+                gap: 1rem;
+            }
+
+            .cart-image {
+                width: 5.5rem;
+                height: 5.5rem;
+            }
+
+            .cart-actions {
+                padding-left: 6.5rem;
+            }
+
+            .qty-btn {
+                width: 3rem;
+            }
+
+            .qty-input {
+                width: 3.5rem;
+            }
+
+            .summary-body {
+                padding: 1.4rem;
+            }
         }
     </style>
-
 </head>
 
 <body>
 
-    <!-- =====================================================
-     HEADER
-===================================================== -->
+    <!-- HEADER -->
 
     <header class="header">
 
-        <a
-            href="index.php"
-            class="logo">
-
+        <a href="index.php" class="logo">
             <span class="toku-logo-text">
                 TOKU <span>COFFEE</span>
             </span>
-
         </a>
 
         <nav class="navbar">
-
-            <a href="index.php">
-                beranda
-            </a>
-
-            <a href="index.php#menu">
-                menu
-            </a>
-
-            <a href="index.php#about">
-                tentang
-            </a>
-
-            <a href="index.php#footer">
-                kontak
-            </a>
-
+            <a href="index.php">beranda</a>
+            <a href="index.php#menu">menu</a>
+            <a href="index.php#about">tentang</a>
+            <a href="index.php#footer">kontak</a>
         </nav>
 
         <div class="user-box">
 
-            <a
-                href="keranjang.php"
-                class="cart-link"
-                title="Keranjang Saya">
-
+            <a href="keranjang.php" class="cart-link" title="Keranjang Saya">
                 <i class="fas fa-shopping-bag"></i>
 
                 <span
                     class="count"
                     id="cartCount"
                     style="<?= $jumlahKeranjang > 0 ? '' : 'display:none;' ?>">
-
                     <?= $jumlahKeranjang ?>
-
                 </span>
-
             </a>
-
 
             <div class="user-info">
 
-                <!-- AVATAR -->
                 <div class="user-avatar-wrapper">
 
                     <button
@@ -2116,78 +2037,51 @@ $totalBayar =
 
                     </button>
 
-
-                    <!-- DROPDOWN -->
-                    <div
-                        class="user-dropdown"
-                        id="userDropdown">
+                    <div class="user-dropdown" id="userDropdown">
 
                         <a href="akun-pelanggan.php">
                             <i class="fas fa-user"></i>
                             Akun Saya
                         </a>
 
-                        <a
-                            href="../login/logout.php"
-                            class="logout-link">
-
+                        <a href="../login/logout.php" class="logout-link">
                             <i class="fas fa-sign-out-alt"></i>
                             Logout
-
                         </a>
 
                     </div>
 
                 </div>
 
-
-                <!-- DATA USER -->
                 <div class="user-data">
-
-                    <h4>
-                        <?= e($namaUser) ?>
-                    </h4>
+                    <h4><?= e($namaUser) ?></h4>
 
                     <a href="akun-pelanggan.php">
-
                         <i class="fas fa-user"></i>
-
                         Akun Saya
-
                     </a>
-
                 </div>
 
             </div>
 
         </div>
 
-        <div
-            id="menu-btn"
-            class="fas fa-bars">
-        </div>
+        <div id="menu-btn" class="fas fa-bars"></div>
 
     </header>
 
-    <!-- =====================================================
-     CART PAGE
-===================================================== -->
+    <!-- CART PAGE -->
 
     <section class="cart-page">
 
         <div class="cart-header">
 
             <div class="cart-label">
-
                 <i class="fas fa-shopping-bag"></i>
-
                 TOKU COFFEE
-
             </div>
 
-            <h1>
-                Keranjang <span>Saya</span>
-            </h1>
+            <h1>Keranjang <span>Saya</span></h1>
 
             <p>
                 Periksa kembali pilihan minumanmu sebelum
@@ -2196,9 +2090,7 @@ $totalBayar =
 
         </div>
 
-        <!-- =================================================
-         PROMO
-    ================================================== -->
+        <!-- PROMO -->
 
         <div class="promo-box">
 
@@ -2207,25 +2099,15 @@ $totalBayar =
                 <i class="fas fa-ticket-alt"></i>
 
                 <div>
-
-                    <h3>
-                        Punya Kode Promo?
-                    </h3>
-
-                    <p>
-                        Gunakan promo dan hemat belanjamu.
-                    </p>
-
+                    <h3>Punya Kode Promo?</h3>
+                    <p>Gunakan promo dan hemat belanjamu.</p>
                 </div>
 
             </div>
 
             <form method="POST">
 
-                <input
-                    type="hidden"
-                    name="action"
-                    value="gunakan_promo">
+                <input type="hidden" name="action" value="gunakan_promo">
 
                 <div class="promo-input">
 
@@ -2238,11 +2120,8 @@ $totalBayar =
                         maxlength="30">
 
                     <button type="submit">
-
                         <i class="fas fa-ticket"></i>
-
                         Gunakan
-
                     </button>
 
                 </div>
@@ -2250,15 +2129,10 @@ $totalBayar =
             </form>
 
             <?php if ($pesanPromo !== ''): ?>
-
                 <div class="promo-message">
-
                     <i class="fas fa-info-circle"></i>
-
                     <?= e($pesanPromo) ?>
-
                 </div>
-
             <?php endif; ?>
 
             <?php if ($kodePromoAktif !== ''): ?>
@@ -2266,40 +2140,23 @@ $totalBayar =
                 <div class="promo-active">
 
                     <div>
-
                         <strong>
-
                             <i class="fas fa-check-circle"></i>
-
                             <?= e($namaPromoAktif) ?>
-
                         </strong>
 
                         <span>
-
-                            Kode:
-                            <?= e($kodePromoAktif) ?>
-
-                            · Hemat
-                            <?= rupiah($diskonPromo) ?>
-
+                            Kode: <?= e($kodePromoAktif) ?>
+                            · Hemat <?= rupiah($diskonPromo) ?>
                         </span>
-
                     </div>
 
                     <form method="POST">
 
-                        <input
-                            type="hidden"
-                            name="action"
-                            value="hapus_promo">
+                        <input type="hidden" name="action" value="hapus_promo">
 
-                        <button
-                            type="submit"
-                            title="Hapus promo">
-
+                        <button type="submit" title="Hapus promo">
                             <i class="fas fa-times"></i>
-
                         </button>
 
                     </form>
@@ -2310,103 +2167,63 @@ $totalBayar =
 
         </div>
 
-        <!-- =================================================
-         STEP CHECKOUT
-    ================================================== -->
+        <!-- CHECKOUT STEPS -->
 
         <div class="cart-step">
 
             <div class="step-item active">
-
-                <span class="step-number">
-                    1
-                </span>
-
-                <span>
-                    Keranjang
-                </span>
-
+                <span class="step-number">1</span>
+                <span>Keranjang</span>
             </div>
 
             <span class="step-line"></span>
 
             <div class="step-item">
-
-                <span class="step-number">
-                    2
-                </span>
-
-                <span>
-                    Checkout
-                </span>
-
+                <span class="step-number">2</span>
+                <span>Checkout</span>
             </div>
 
             <span class="step-line"></span>
 
             <div class="step-item">
-
-                <span class="step-number">
-                    3
-                </span>
-
-                <span>
-                    Selesai
-                </span>
-
+                <span class="step-number">3</span>
+                <span>Selesai</span>
             </div>
 
         </div>
 
         <?php if (empty($items)): ?>
 
-            <!-- =================================================
-             EMPTY CART
-        ================================================== -->
+            <!-- EMPTY CART -->
 
             <div class="empty-cart">
 
                 <div class="empty-icon">
-
                     <i class="fas fa-shopping-bag"></i>
-
                 </div>
 
-                <h2>
-                    Keranjangmu masih kosong
-                </h2>
+                <h2>Keranjangmu masih kosong</h2>
 
                 <p>
-
                     Belum ada menu yang kamu pilih.
                     Yuk, pilih kopi atau minuman non-kopi
                     favoritmu dari menu Toku Coffee.
-
                 </p>
 
-                <a
-                    href="index.php#menu"
-                    class="btn btn-solid">
-
+                <a href="index.php#menu" class="btn btn-solid">
                     <i class="fas fa-mug-hot"></i>
-
                     Lihat Menu
-
                 </a>
 
             </div>
 
         <?php else: ?>
 
-            <!-- =================================================
-             CART LAYOUT
-        ================================================== -->
+            <!-- CART LAYOUT -->
 
             <div class="cart-layout">
 
-                <!-- =================================================
-                 CART MAIN
-            ================================================== -->
+                <!-- CART MAIN -->
 
                 <div class="cart-main">
 
@@ -2417,20 +2234,12 @@ $totalBayar =
                             <i class="fas fa-basket-shopping"></i>
 
                             <div>
-
-                                <h2>
-                                    Produk Pilihan
-                                </h2>
+                                <h2>Produk Pilihan</h2>
 
                                 <span>
-
-                                    <?= $jumlahJenisProduk ?>
-                                    jenis menu ·
-                                    <?= $totalItem ?>
-                                    item
-
+                                    <?= $jumlahJenisProduk ?> jenis menu ·
+                                    <?= $totalItem ?> item
                                 </span>
-
                             </div>
 
                         </div>
@@ -2439,19 +2248,11 @@ $totalBayar =
                             method="POST"
                             onsubmit="return confirm('Kosongkan semua isi keranjang?');">
 
-                            <input
-                                type="hidden"
-                                name="action"
-                                value="kosongkan">
+                            <input type="hidden" name="action" value="kosongkan">
 
-                            <button
-                                type="submit"
-                                class="clear-cart">
-
+                            <button type="submit" class="clear-cart">
                                 <i class="fas fa-trash"></i>
-
                                 Kosongkan
-
                             </button>
 
                         </form>
@@ -2460,10 +2261,7 @@ $totalBayar =
 
                     <div class="cart-items">
 
-                        <?php foreach (
-                            $items
-                            as $item
-                        ): ?>
+                        <?php foreach ($items as $item): ?>
 
                             <div class="cart-item">
 
@@ -2480,51 +2278,35 @@ $totalBayar =
                                 <div class="cart-info">
 
                                     <span class="cart-category">
-
                                         <?= e($item['kategori']) ?>
-
                                     </span>
 
                                     <h3>
-
                                         <?= e($item['nama_produk']) ?>
-
                                     </h3>
 
                                     <p>
-
                                         <?= e(
                                             $item['deskripsi']
                                                 ?: 'Nikmati minuman pilihan Toku Coffee dengan cita rasa yang khas.'
                                         ) ?>
-
                                     </p>
 
                                     <div class="cart-price">
-
                                         <?= rupiah($item['harga']) ?>
 
-                                        <span
-                                            style="font-weight:400;color:#999;font-size:1.1rem;">
-
+                                        <span style="font-weight:400;color:#999;font-size:1.1rem;">
                                             / item
-
                                         </span>
-
                                     </div>
 
                                 </div>
 
                                 <div class="cart-actions">
 
-                                    <form
-                                        method="POST"
-                                        class="quantity-box">
+                                    <form method="POST" class="quantity-box">
 
-                                        <input
-                                            type="hidden"
-                                            name="action"
-                                            value="update">
+                                        <input type="hidden" name="action" value="update">
 
                                         <input
                                             type="hidden"
@@ -2561,33 +2343,23 @@ $totalBayar =
                                     </form>
 
                                     <div class="item-total">
-
                                         <?= rupiah($item['jumlah']) ?>
-
                                     </div>
 
                                     <form
                                         method="POST"
                                         onsubmit="return confirm('Hapus produk ini dari keranjang?');">
 
-                                        <input
-                                            type="hidden"
-                                            name="action"
-                                            value="hapus">
+                                        <input type="hidden" name="action" value="hapus">
 
                                         <input
                                             type="hidden"
                                             name="index"
                                             value="<?= (int)$item['index'] ?>">
 
-                                        <button
-                                            type="submit"
-                                            class="delete-item">
-
+                                        <button type="submit" class="delete-item">
                                             <i class="fas fa-trash-can"></i>
-
                                             Hapus
-
                                         </button>
 
                                     </form>
@@ -2602,116 +2374,64 @@ $totalBayar =
 
                     <div class="cart-footer-action">
 
-                        <a
-                            href="index.php#menu"
-                            class="continue-shopping">
-
+                        <a href="index.php#menu" class="continue-shopping">
                             <i class="fas fa-arrow-left"></i>
-
                             Lanjut Belanja
-
                         </a>
 
                     </div>
 
                 </div>
 
-                <!-- =================================================
-                 SUMMARY
-            ================================================== -->
+                <!-- ORDER SUMMARY -->
 
                 <aside class="cart-summary">
 
                     <div class="summary-header">
-
-                        <h2>
-                            Ringkasan Pesanan
-                        </h2>
-
-                        <p>
-                            Detail pembayaran pesananmu
-                        </p>
-
+                        <h2>Ringkasan Pesanan</h2>
+                        <p>Detail pembayaran pesananmu</p>
                     </div>
 
                     <div class="summary-body">
 
                         <div class="summary-row">
-
-                            <span>
-                                Total item
-                            </span>
-
-                            <strong>
-                                <?= $totalItem ?> item
-                            </strong>
-
+                            <span>Total item</span>
+                            <strong><?= $totalItem ?> item</strong>
                         </div>
 
                         <div class="summary-row">
-
-                            <span>
-                                Jenis menu
-                            </span>
-
-                            <strong>
-                                <?= $jumlahJenisProduk ?>
-                            </strong>
-
+                            <span>Jenis menu</span>
+                            <strong><?= $jumlahJenisProduk ?></strong>
                         </div>
 
                         <div class="summary-row">
-
-                            <span>
-                                Subtotal
-                            </span>
-
-                            <strong>
-                                <?= rupiah($subtotal) ?>
-                            </strong>
-
+                            <span>Subtotal</span>
+                            <strong><?= rupiah($subtotal) ?></strong>
                         </div>
 
                         <div class="summary-row shipping">
-
-                            <span>
-                                Ongkir
-                            </span>
+                            <span>Ongkir</span>
 
                             <strong>
-
                                 <?php if ($ongkir <= 0): ?>
-
                                     Gratis
-
                                 <?php else: ?>
-
                                     <?= rupiah($ongkir) ?>
-
                                 <?php endif; ?>
-
                             </strong>
-
                         </div>
 
                         <?php if ($diskonPromo > 0): ?>
 
                             <div class="summary-row discount">
-
                                 <span>
-
                                     <i class="fas fa-ticket"></i>
-
                                     Diskon Promo
-
                                 </span>
 
                                 <strong>
-
                                     - <?= rupiah($diskonPromo) ?>
-
                                 </strong>
-
                             </div>
 
                         <?php endif; ?>
@@ -2721,61 +2441,34 @@ $totalBayar =
                         <?php if ($diskonPromo > 0): ?>
 
                             <div class="summary-row">
-
-                                <span>
-                                    Sebelum Diskon
-                                </span>
-
-                                <strong>
-                                    <?= rupiah($totalSebelumDiskon) ?>
-                                </strong>
-
+                                <span>Sebelum Diskon</span>
+                                <strong><?= rupiah($totalSebelumDiskon) ?></strong>
                             </div>
 
                         <?php endif; ?>
 
                         <div class="summary-total">
-
-                            <span>
-                                Total Pembayaran
-                            </span>
-
-                            <span>
-                                <?= rupiah($totalBayar) ?>
-                            </span>
-
+                            <span>Total Pembayaran</span>
+                            <span><?= rupiah($totalBayar) ?></span>
                         </div>
 
-                        <a
-                            href="checkout.php"
-                            class="checkout-btn">
-
+                        <a href="checkout.php" class="checkout-btn">
                             Lanjut ke Checkout
-
                             <i class="fas fa-arrow-right"></i>
-
                         </a>
 
                         <div class="free-shipping">
-
                             <i class="fas fa-truck-fast"></i>
-
                             <span>Pesananmu siap diproses.</span>
-
                         </div>
 
-                        <!-- =================================================
-                         INFO PROMO
-                        ================================================== -->
+                        <!-- PROMO INFORMATION -->
 
                         <div class="promo-info">
 
                             <h4>
-
                                 <i class="fas fa-gift"></i>
-
                                 Promo Toku Coffee
-
                             </h4>
 
                             <p>
@@ -2795,36 +2488,27 @@ $totalBayar =
 
                         </div>
 
+                        <!-- PAYMENT INFORMATION -->
+
                         <div class="payment-info">
 
-                            <h4>
-                                Metode Pembayaran
-                            </h4>
+                            <h4>Metode Pembayaran</h4>
 
                             <div class="payment-methods">
 
                                 <span class="payment-method">
-
                                     <i class="fas fa-qrcode"></i>
-
                                     QRIS
-
                                 </span>
 
                                 <span class="payment-method">
-
                                     <i class="fas fa-wallet"></i>
-
                                     E-Wallet
-
                                 </span>
 
                                 <span class="payment-method">
-
                                     <i class="fas fa-money-bill"></i>
-
                                     Tunai
-
                                 </span>
 
                             </div>
@@ -2841,137 +2525,86 @@ $totalBayar =
 
     </section>
 
-    <!-- =====================================================
-     FOOTER
-===================================================== -->
+    <!-- FOOTER -->
 
-    <section
-        class="footer"
-        id="footer">
+    <section class="footer" id="footer">
 
         <div class="box-container">
 
             <div class="box">
 
-                <h3>
-                    Toku Coffee
-                </h3>
+                <h3>Toku Coffee</h3>
 
-                <a href="index.php">
-                    beranda
-                </a>
-
-                <a href="index.php#menu">
-                    menu
-                </a>
-
-                <a href="index.php#about">
-                    tentang kami
-                </a>
+                <a href="index.php">beranda</a>
+                <a href="index.php#menu">menu</a>
+                <a href="index.php#about">tentang kami</a>
 
             </div>
 
             <div class="box">
 
-                <h3>
-                    akun
-                </h3>
+                <h3>akun</h3>
 
                 <a href="akun-pelanggan.php">
-
                     <i class="fas fa-user"></i>
-
                     Akun Saya
-
                 </a>
 
                 <a href="akun-pelanggan.php#riwayat">
-
                     <i class="fas fa-receipt"></i>
-
                     Pesanan Saya
-
                 </a>
 
                 <a href="akun-pelanggan.php#wishlist">
-
                     <i class="fas fa-heart"></i>
-
                     Wishlist
-
                 </a>
 
                 <a href="akun-pelanggan.php#reward">
-
                     <i class="fas fa-gift"></i>
-
                     Reward
-
                 </a>
 
             </div>
 
             <div class="box">
 
-                <h3>
-                    menu
-                </h3>
+                <h3>menu</h3>
 
                 <a href="index.php#menu">
-
                     <i class="fas fa-mug-hot"></i>
-
                     Semua Menu
-
                 </a>
 
                 <a href="index.php#menu">
-
                     <i class="fas fa-coffee"></i>
-
                     Kopi
-
                 </a>
 
                 <a href="index.php#menu">
-
                     <i class="fas fa-glass-water"></i>
-
                     Non-Kopi
-
                 </a>
 
                 <a href="keranjang.php">
-
                     <i class="fas fa-shopping-bag"></i>
-
-                    Keranjang
-                    (<?= $jumlahKeranjang ?>)
-
+                    Keranjang (<?= $jumlahKeranjang ?>)
                 </a>
 
             </div>
 
             <div class="box">
 
-                <h3>
-                    hubungi kami
-                </h3>
+                <h3>hubungi kami</h3>
 
                 <a href="tel:+6281200000000">
-
                     <i class="fas fa-phone"></i>
-
                     +62 812-0000-0000
-
                 </a>
 
                 <a href="mailto:hallo@tokucoffee.id">
-
                     <i class="fas fa-envelope"></i>
-
                     hallo@tokucoffee.id
-
                 </a>
 
             </div>
@@ -2979,20 +2612,15 @@ $totalBayar =
         </div>
 
         <div class="credit">
-
-            &copy;
-
-            <?= date('Y') ?>
-
-            <span>
-                Toku Coffee
-            </span>
-
+            &copy; <?= date('Y') ?>
+            <span>Toku Coffee</span>
             | seluruh hak cipta dilindungi
-
         </div>
 
     </section>
+
+    <!-- PROFILE DROPDOWN -->
+
     <script>
         document.addEventListener('DOMContentLoaded', function() {
 
@@ -3003,7 +2631,6 @@ $totalBayar =
 
                 profileBtn.addEventListener('click', function(e) {
                     e.stopPropagation();
-
                     dropdown.classList.toggle('active');
                 });
 
@@ -3014,77 +2641,51 @@ $totalBayar =
                 dropdown.addEventListener('click', function(e) {
                     e.stopPropagation();
                 });
+
             }
 
         });
     </script>
-    <!-- =====================================================
-     JAVASCRIPT
-===================================================== -->
+
+    <!-- JAVASCRIPT -->
 
     <script>
-        /* =====================================================
-       MOBILE NAVBAR
-    ===================================================== */
+        /* MOBILE NAVBAR */
 
-        const menuBtn =
-            document.querySelector('#menu-btn');
+        const menuBtn = document.querySelector('#menu-btn');
+        const navbar = document.querySelector('.navbar');
 
-        const navbar =
-            document.querySelector('.navbar');
-
-        if (
-            menuBtn &&
-            navbar
-        ) {
+        if (menuBtn && navbar) {
 
             menuBtn.onclick = () => {
-
-                navbar.classList.toggle(
-                    'active'
-                );
-
-                menuBtn.classList.toggle(
-                    'fa-times'
-                );
-
+                navbar.classList.toggle('active');
+                menuBtn.classList.toggle('fa-times');
             };
 
             window.onscroll = () => {
-
-                navbar.classList.remove(
-                    'active'
-                );
-
-                menuBtn.classList.remove(
-                    'fa-times'
-                );
-
+                navbar.classList.remove('active');
+                menuBtn.classList.remove('fa-times');
             };
+
         }
 
-        /* =====================================================
-           UBAH QUANTITY
-        ===================================================== */
+        /* UBAH QUANTITY */
 
         function ubahQty(button, nilai) {
 
-            const form =
-                button.closest('form');
+            const form = button.closest('form');
 
             if (!form) {
                 return;
             }
 
-            const input =
-                form.querySelector('.qty-input');
+            const input = form.querySelector('.qty-input');
 
             if (!input) {
                 return;
             }
 
-            let qty =
-                parseInt(input.value) || 1;
+            let qty = parseInt(input.value) || 1;
 
             qty += nilai;
 
@@ -3098,47 +2699,34 @@ $totalBayar =
 
             input.value = qty;
 
-            clearTimeout(
-                form._updateTimer
-            );
+            clearTimeout(form._updateTimer);
 
-            form._updateTimer =
-                setTimeout(() => {
+            form._updateTimer = setTimeout(() => {
+                form.submit();
+            }, 250);
 
-                    form.submit();
-
-                }, 250);
         }
 
-        /* =====================================================
-           VALIDASI INPUT QUANTITY
-        ===================================================== */
+        /* VALIDASI INPUT QUANTITY */
 
-        document.querySelectorAll(
-            '.qty-input'
-        ).forEach(input => {
+        document.querySelectorAll('.qty-input').forEach(input => {
 
-            input.addEventListener(
-                'change',
-                function() {
+            input.addEventListener('change', function() {
 
-                    let value =
-                        parseInt(this.value) || 1;
+                let value = parseInt(this.value) || 1;
 
-                    if (value < 1) {
-                        value = 1;
-                    }
-
-                    if (value > 99) {
-                        value = 99;
-                    }
-
-                    this.value = value;
-
-                    this.form.submit();
-
+                if (value < 1) {
+                    value = 1;
                 }
-            );
+
+                if (value > 99) {
+                    value = 99;
+                }
+
+                this.value = value;
+                this.form.submit();
+
+            });
 
         });
     </script>

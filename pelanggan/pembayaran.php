@@ -27,7 +27,11 @@ if ($role !== 'customer') {
     header("Location: ../login/login.php?error=akses_ditolak");
     exit;
 }
+// AMBIL DATA CHECKOUT
+$dataCheckout = $_SESSION['checkout'] ?? [];
 
+// NOMINAL PEMBAYARAN
+$nominalQRIS = (float)($dataCheckout['total'] ?? 0);
 /* =========================================================
    HELPER
 ========================================================= */
@@ -806,196 +810,252 @@ if (
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
     <style>
+        :root {
+            --primary: #527853;
+            --primary-dark: #3e6040;
+            --accent: #c68b3c;
+            --background: #f6f7f3;
+            --surface: #ffffff;
+            --text: #292d29;
+            --muted: #858b83;
+            --border: #e8ebe5;
+            --success-bg: #edf6ed;
+            --shadow: 0 8px 30px rgba(35, 55, 35, .06);
+        }
+
         * {
             box-sizing: border-box;
             font-family: 'Poppins', sans-serif;
         }
 
-        body {
-            margin: 0;
-            background: #f5f5f5;
-            color: #333;
+        html {
+            scroll-behavior: smooth;
         }
 
-        /* =========================================================
-   PAGE
-========================================================= */
+        body {
+            margin: 0;
+            background: var(--background);
+            color: var(--text);
+            -webkit-font-smoothing: antialiased;
+        }
 
         .payment-page {
+            width: 100%;
             min-height: 100vh;
-            padding: 7rem 2rem 4rem;
+            padding: 110px 24px 55px;
         }
 
         .payment-container {
             width: 100%;
-            max-width: 1050px;
+            max-width: 1120px;
             margin: 0 auto;
         }
 
-        /* =========================================================
-   GRID
-========================================================= */
-
         .payment-grid {
             display: grid;
-            grid-template-columns: minmax(0, 1.35fr) minmax(320px, .8fr);
-            gap: 16px;
+            grid-template-columns: minmax(0, 1.2fr) minmax(340px, .85fr);
+            gap: 24px;
             align-items: start;
         }
 
-        /* =========================================================
-   CARD
-========================================================= */
-
         .payment-card {
-            background: #fff;
-            border: 1px solid #e5e5e5;
-            border-radius: 8px;
-            padding: 20px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, .04);
+            min-width: 0;
+            padding: 28px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            box-shadow: var(--shadow);
         }
 
         .payment-card h2 {
-            margin: 0 0 18px;
-            color: #222;
-            font-size: 18px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 0 0 24px;
+            color: var(--text);
+            font-size: 19px;
             font-weight: 600;
         }
 
         .payment-card h2 i {
-            margin-right: 7px;
-            font-size: 16px;
+            color: var(--primary);
+            font-size: 17px;
         }
 
-        /* =========================================================
-   QRIS
-========================================================= */
+        /* QRIS */
 
         .qris-box {
-            background: #faf8f4;
-            border: 1px solid #eee7dd;
-            border-radius: 8px;
-            padding: 18px;
+            text-align: center;
         }
 
         .qris-icon {
-            font-size: 23px;
-            color: #444638;
-            margin-bottom: 8px;
+            width: 64px;
+            height: 64px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 15px;
+            border-radius: 18px;
+            background: #edf3eb;
+            color: var(--primary);
+            font-size: 26px;
         }
 
         .qris-box h3 {
-            margin: 0 0 5px;
-            font-size: 17px;
+            margin: 0 0 7px;
+            color: var(--text);
+            font-size: 20px;
             font-weight: 600;
-            color: #292929;
         }
 
-        .qris-box p {
-            margin: 0;
-            color: #666;
+        .qris-box>p {
+            max-width: 390px;
+            margin: 0 auto 20px;
+            color: var(--muted);
             font-size: 12px;
-            line-height: 1.6;
+            line-height: 1.8;
         }
-
-        /* =========================================================
-   QRIS CODE
-========================================================= */
 
         .qris-code {
-            margin-top: 15px;
-            background: #fff;
-            border: 1px dashed #d8c7ad;
-            border-radius: 8px;
-            padding: 17px;
-            min-height: 90px;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
+            margin-top: 20px;
+            padding: 22px;
+            background: #fcfcfa;
+            border: 1px solid var(--border);
+            border-radius: 14px;
         }
 
         .qris-code h4 {
-            margin: 0 0 4px;
-            font-size: 15px;
+            margin: 0 0 16px;
+            color: var(--text);
+            font-size: 14px;
             font-weight: 600;
-            color: #333;
+            letter-spacing: .5px;
         }
 
-        .qris-code span {
-            color: #777;
+        .qris-nominal {
+            padding: 18px 12px;
+            background: var(--success-bg);
+            border: 1px solid #dcebd9;
+            border-radius: 11px;
+        }
+
+        .qris-nominal small {
+            display: block;
+            color: #6d806c;
             font-size: 11px;
         }
 
-        .qris-image {
-            max-width: 150px;
-            width: 100%;
-            margin: 12px auto 2px;
+        .qris-nominal h2 {
             display: block;
+            margin: 7px 0;
+            color: var(--primary-dark);
+            font-size: clamp(22px, 4vw, 29px);
+            font-weight: 700;
+            overflow-wrap: anywhere;
         }
 
-        /* =========================================================
-   INFO
-========================================================= */
+        .qris-nominal span {
+            color: #758475;
+            font-size: 10px;
+        }
+
+        .qris-image {
+            display: block;
+            width: 100%;
+            max-width: 220px;
+            height: auto;
+            margin: 20px auto 5px;
+            border-radius: 8px;
+        }
+
+        #qris-dynamic {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 240px;
+            margin: 18px auto;
+            padding: 10px;
+        }
+
+        #qris-dynamic img,
+        #qris-dynamic canvas {
+            display: block;
+            max-width: 100%;
+            height: auto;
+            border-radius: 8px;
+        }
+
+        /* INFO */
 
         .payment-info {
             display: flex;
             align-items: flex-start;
-            gap: 8px;
-            margin-top: 14px;
-            padding: 12px 14px;
-            background: #fffaf0;
-            border: 1px solid #f0dfb7;
-            border-radius: 7px;
-            color: #755d2b;
+            gap: 11px;
+            margin-top: 20px;
+            padding: 15px;
+            background: #fff9ee;
+            border: 1px solid #f1e5cb;
+            border-radius: 11px;
+            color: #806a3e;
             font-size: 11px;
-            line-height: 1.6;
+            line-height: 1.8;
         }
 
         .payment-info i {
-            margin-top: 2px;
-            font-size: 12px;
+            margin-top: 3px;
+            font-size: 14px;
         }
 
-        /* =========================================================
-   BUTTON
-========================================================= */
+        /* BUTTON */
 
         .btn-confirm {
             width: 100%;
-            margin-top: 15px;
-            padding: 12px 15px;
+            min-height: 49px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 9px;
+            margin-top: 18px;
+            padding: 13px 18px;
             border: none;
-            border-radius: 7px;
-            background: #444638;
-            color: #fff;
+            border-radius: 10px;
+            background: var(--primary);
+            color: white;
             font-size: 13px;
             font-weight: 600;
             cursor: pointer;
-            transition: .2s ease;
+            transition: background .2s ease, transform .2s ease;
         }
 
         .btn-confirm:hover {
-            background: #303128;
+            background: var(--primary-dark);
+            transform: translateY(-1px);
+        }
+
+        .btn-confirm:active {
+            transform: scale(.99);
         }
 
         .btn-back {
-            display: block;
-            margin-top: 13px;
-            color: #555;
-            text-decoration: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 7px;
+            margin-top: 17px;
+            color: #737a71;
             font-size: 12px;
+            text-decoration: none;
+            transition: color .2s ease;
         }
 
         .btn-back:hover {
-            color: #222;
+            color: var(--primary);
         }
 
-        /* =========================================================
-   ORDER ITEMS
-========================================================= */
+        /* ORDER ITEMS */
 
         .order-items {
-            margin-bottom: 15px;
+            margin-bottom: 20px;
         }
 
         .order-item {
@@ -1003,8 +1063,8 @@ if (
             align-items: center;
             justify-content: space-between;
             gap: 12px;
-            padding: 11px 0;
-            border-bottom: 1px solid #eeeeee;
+            padding: 13px 0;
+            border-bottom: 1px solid #f0f1ed;
         }
 
         .order-item:first-child {
@@ -1014,17 +1074,17 @@ if (
         .order-item-left {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 12px;
             min-width: 0;
         }
 
         .order-item-image {
-            width: 46px;
-            height: 46px;
-            border-radius: 6px;
-            overflow: hidden;
-            background: #f3f3f3;
+            width: 55px;
+            height: 55px;
             flex-shrink: 0;
+            overflow: hidden;
+            border-radius: 10px;
+            background: #f1f2ed;
         }
 
         .order-item-image img {
@@ -1039,47 +1099,46 @@ if (
 
         .order-item-info strong {
             display: block;
-            color: #333;
+            color: var(--text);
             font-size: 12px;
-            font-weight: 500;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            font-weight: 600;
+            overflow-wrap: anywhere;
         }
 
         .order-item-info span {
             display: block;
-            margin-top: 2px;
-            color: #999;
+            margin-top: 5px;
+            color: var(--muted);
             font-size: 10px;
         }
 
         .order-item-price {
-            color: #333;
+            flex-shrink: 0;
+            color: var(--text);
             font-size: 12px;
             font-weight: 600;
-            white-space: nowrap;
         }
 
-        /* =========================================================
-   DETAIL
-========================================================= */
+        /* DETAIL */
 
         .detail-section {
-            margin-top: 15px;
-            padding-top: 14px;
-            border-top: 1px solid #eeeeee;
+            margin-top: 20px;
+            padding-top: 19px;
+            border-top: 1px solid var(--border);
         }
 
         .detail-section-title {
-            margin-bottom: 9px;
-            color: #333;
-            font-size: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 13px;
+            color: var(--text);
+            font-size: 13px;
             font-weight: 600;
         }
 
         .detail-section-title i {
-            margin-right: 5px;
+            color: var(--primary);
         }
 
         .detail-row {
@@ -1087,147 +1146,233 @@ if (
             justify-content: space-between;
             align-items: flex-start;
             gap: 15px;
-            padding: 5px 0;
+            padding: 8px 0;
             font-size: 11px;
         }
 
         .detail-row span:first-child {
-            color: #999;
             flex-shrink: 0;
+            color: var(--muted);
         }
 
         .detail-row span:last-child {
-            color: #444;
+            max-width: 65%;
+            color: #414741;
             font-weight: 500;
             text-align: right;
-            max-width: 65%;
+            overflow-wrap: anywhere;
         }
 
-        /* =========================================================
-   SUMMARY
-========================================================= */
+        /* SUMMARY */
 
         .summary {
-            margin-top: 15px;
-            padding-top: 12px;
-            border-top: 1px solid #ddd;
+            margin-top: 20px;
+            padding-top: 16px;
+            border-top: 1px solid var(--border);
         }
 
         .summary-row {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 6px 0;
+            gap: 10px;
+            padding: 8px 0;
             font-size: 12px;
         }
 
         .summary-row span:first-child {
-            color: #777;
+            color: var(--muted);
         }
 
         .summary-row strong {
-            color: #333;
+            color: var(--text);
             font-weight: 600;
         }
 
         .discount {
-            color: #527853 !important;
+            color: var(--primary) !important;
         }
 
         .total-row {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-top: 7px;
-            padding-top: 12px;
-            border-top: 1px solid #ddd;
+            gap: 10px;
+            margin-top: 12px;
+            padding-top: 17px;
+            border-top: 1px dashed #dfe3db;
         }
 
         .total-row span {
-            color: #333;
+            color: var(--text);
             font-size: 14px;
             font-weight: 600;
         }
 
         .total-row strong {
-            color: #333;
-            font-size: 19px;
+            color: var(--primary);
+            font-size: 21px;
             font-weight: 700;
+            overflow-wrap: anywhere;
+            text-align: right;
         }
 
-        /* =========================================================
-   ERROR
-========================================================= */
+        /* ERROR */
 
         .error-box {
-            margin-bottom: 14px;
-            padding: 10px 12px;
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
+            margin-bottom: 16px;
+            padding: 13px;
             background: #fff1f1;
-            border: 1px solid #edc1c1;
-            border-radius: 7px;
+            border: 1px solid #f0cccc;
+            border-radius: 10px;
             color: #a94442;
             font-size: 11px;
+            line-height: 1.6;
         }
 
-        /* =========================================================
-   DELIVERY BADGE
-========================================================= */
+        /* DELIVERY */
 
         .delivery-badge {
             display: inline-flex;
             align-items: center;
-            gap: 5px;
-            padding: 4px 8px;
-            border-radius: 5px;
-            background: #f3f1e8;
-            color: #555;
+            gap: 6px;
+            padding: 5px 9px;
+            border-radius: 6px;
+            background: #f0f3ec;
+            color: var(--primary-dark);
             font-size: 10px;
         }
 
-        /* =========================================================
-   RESPONSIVE
-========================================================= */
+        /* TABLET */
 
-        @media (max-width: 850px) {
-
+        @media (max-width: 900px) {
             .payment-page {
-                padding: 6rem 15px 3rem;
+                padding: 100px 20px 40px;
             }
 
             .payment-grid {
                 grid-template-columns: 1fr;
+                max-width: 680px;
+                margin: 0 auto;
             }
 
             .payment-card {
-                padding: 18px;
+                padding: 25px;
             }
         }
 
-        @media (max-width: 500px) {
+        /* MOBILE */
 
+        @media (max-width: 600px) {
             .payment-page {
-                padding: 5rem 10px 2rem;
+                padding: 30px 13px 30px;
+            }
+
+            .payment-grid {
+                gap: 15px;
             }
 
             .payment-card {
-                padding: 15px;
-                border-radius: 7px;
+                padding: 19px 15px;
+                border-radius: 13px;
             }
 
             .payment-card h2 {
+                margin-bottom: 19px;
                 font-size: 16px;
             }
 
+            .qris-icon {
+                width: 56px;
+                height: 56px;
+                font-size: 23px;
+            }
+
+            .qris-box h3 {
+                font-size: 18px;
+            }
+
+            .qris-code {
+                padding: 15px 11px;
+            }
+
+            .qris-nominal {
+                padding: 15px 8px;
+            }
+
+            #qris-dynamic {
+                min-height: 210px;
+                padding: 5px;
+            }
+
+            #qris-dynamic img,
+            #qris-dynamic canvas {
+                width: 200px;
+                max-width: 100%;
+            }
+
+            .order-item-image {
+                width: 48px;
+                height: 48px;
+            }
+
+            .order-item-info strong {
+                font-size: 11px;
+            }
+
+            .order-item-price {
+                font-size: 11px;
+            }
+
             .detail-row {
-                gap: 8px;
+                gap: 10px;
+                font-size: 10px;
             }
 
             .detail-row span:last-child {
-                max-width: 60%;
+                max-width: 62%;
             }
 
             .total-row strong {
-                font-size: 17px;
+                font-size: 18px;
+            }
+
+            .btn-confirm {
+                min-height: 48px;
+                font-size: 12px;
+            }
+        }
+
+        /* SMALL MOBILE */
+
+        @media (max-width: 360px) {
+            .payment-page {
+                padding-right: 9px;
+                padding-left: 9px;
+            }
+
+            .payment-card {
+                padding: 15px 12px;
+            }
+
+            .order-item {
+                gap: 7px;
+            }
+
+            .order-item-left {
+                gap: 8px;
+            }
+
+            .order-item-image {
+                width: 42px;
+                height: 42px;
+            }
+
+            .total-row strong {
+                font-size: 16px;
             }
         }
     </style>
@@ -1265,43 +1410,47 @@ if (
 
                     <?php endif; ?>
 
-
                     <!-- QRIS -->
-
                     <?php if ($metodePembayaran === 'QRIS'): ?>
 
                         <div class="qris-box">
 
                             <div class="qris-icon">
-
                                 <i class="fas fa-qrcode"></i>
-
                             </div>
 
-                            <h3>
-                                QRIS
-                            </h3>
+                            <h3>QRIS</h3>
 
                             <p>
                                 Silakan lakukan pembayaran
                                 menggunakan QRIS Toku Coffee.
                             </p>
 
-
                             <div class="qris-code">
 
-                                <h4>
-                                    QRIS TOKU COFFEE
-                                </h4>
+                                <h4>QRIS TOKU COFFEE</h4>
 
-                                <span>
-                                    Scan QRIS Toku Coffee
-                                    untuk melakukan pembayaran.
-                                </span>
+                                <div class="qris-nominal">
+
+                                    <small>Total Pembayaran</small>
+
+                                    <h2>
+                                        Rp <?= number_format(
+                                                $nominalQRIS,
+                                                0,
+                                                ',',
+                                                '.'
+                                            ) ?>
+                                    </h2>
+
+                                    <span>
+                                        Silakan bayar sesuai nominal di atas.
+                                    </span>
+
+                                </div>
 
                                 <?php
-                                $qrisPath =
-                                    "../upload/qris-toku.png";
+                                $qrisPath = "../upload/qris-toku.jpeg";
 
                                 if (file_exists($qrisPath)):
                                 ?>
@@ -1318,6 +1467,7 @@ if (
                         </div>
 
                     <?php endif; ?>
+
 
 
                     <!-- TRANSFER -->

@@ -2264,7 +2264,10 @@ $errorMessage =
             Produk
 
         </a>
-
+        <a href="bahan_baku.php">
+            <i class="fas fa-boxes-packing"></i>
+            Bahan Baku
+        </a>
 
         <a href="customers.php">
 

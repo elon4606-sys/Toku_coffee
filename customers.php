@@ -2275,7 +2275,10 @@ if ($result) {
             Produk
 
         </a>
-
+        <a href="bahan_baku.php">
+            <i class="fas fa-boxes-packing"></i>
+            Bahan Baku
+        </a>
 
         <!-- ACTIVE PELANGGAN -->
 

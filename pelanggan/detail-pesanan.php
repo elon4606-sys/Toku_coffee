@@ -1291,101 +1291,507 @@ $bisaDibatalkan =
             line-height: 1.7;
         }
 
+
         /* =====================================================
-           RESPONSIVE
-        ===================================================== */
+   RESPONSIVE - TABLET
+===================================================== */
 
         @media (max-width: 991px) {
 
             .detail-grid {
-                grid-template-columns: 1fr;
+                grid-template-columns: minmax(0, 1fr);
+                gap: 1.5rem;
+            }
+
+            .detail-container {
+                max-width: 100%;
+            }
+
+            .detail-section {
+                padding-left: 4%;
+                padding-right: 4%;
+            }
+
+            .detail-hero {
+                padding-top: 11rem;
+            }
+
+            .order-header-card {
+                padding: 2rem;
             }
 
         }
 
+        /* =====================================================
+   RESPONSIVE - MOBILE
+===================================================== */
+
         @media (max-width: 768px) {
 
-            #menu-btn {
-                display: block;
+            html {
+                font-size: 55%;
             }
 
-            .header .navbar {
-                position: absolute;
-
-                top: 100%;
-                left: 0;
-                right: 0;
-
-                background: #fff;
-
-                padding: 1rem;
-
-                display: none;
-
-                z-index: 1000;
+            body {
+                overflow-x: hidden;
             }
 
-            .header .navbar.active {
-                display: block;
+            /* HEADER */
+
+            .header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 1rem;
+                padding: 1.5rem 4%;
             }
 
-            .header .navbar a {
-                display: block;
-                padding: 1.2rem;
+            .header .logo {
+                font-size: 2rem;
+                flex-shrink: 0;
+            }
+
+            .header .user-box {
+                display: flex;
+                align-items: center;
+                gap: 1rem;
+                margin-left: auto;
+            }
+
+            .cart-link {
+                width: 4rem;
+                height: 4rem;
+                font-size: 1.6rem;
+            }
+
+            .user-profile-btn img {
+                width: 3.8rem;
+                height: 3.8rem;
             }
 
             .user-data {
                 display: none;
             }
 
-            .order-header-card {
+            #menu-btn {
+                display: block;
+                font-size: 2.3rem;
+                padding: .5rem;
+            }
+
+            /* NAVIGATION */
+
+            .header .navbar {
+                position: absolute;
+                top: 100%;
+                left: 0;
+                right: 0;
+                width: 100%;
+
+                display: none;
                 flex-direction: column;
-                align-items: flex-start;
+
+                padding: 1rem 4%;
+
+                background: #fff;
+                box-shadow: 0 1rem 2rem rgba(0, 0, 0, .08);
+
+                z-index: 9998;
             }
 
-            .detail-card {
-                padding: 2rem;
+            .header .navbar.active {
+                display: flex;
             }
 
-            .detail-hero h1 {
-                font-size: 2.8rem;
+            .header .navbar a {
+                display: block;
+                width: 100%;
+                padding: 1.3rem 1rem;
+                font-size: 1.5rem;
+                border-bottom: .1rem solid #eee;
             }
 
-        }
+            .header .navbar a:last-child {
+                border-bottom: none;
+            }
 
-        @media (max-width: 550px) {
+            /* HERO */
 
             .detail-hero {
                 padding: 10rem 5% 3rem;
             }
 
-            .detail-section {
-                padding: 1rem 5% 5rem;
+            .detail-hero h1 {
+                font-size: 3rem;
+                line-height: 1.3;
             }
 
-            .order-header-card,
-            .detail-card {
-                padding: 1.5rem;
+            .detail-hero p {
+                max-width: 38rem;
+                margin: 0 auto;
+                font-size: 1.3rem;
+                line-height: 1.7;
             }
+
+            .detail-label {
+                font-size: 1.2rem;
+            }
+
+            /* DETAIL SECTION */
+
+            .detail-section {
+                padding: 1rem 4% 5rem;
+            }
+
+            .detail-grid {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                gap: 1.5rem;
+            }
+
+            .detail-grid>div {
+                min-width: 0;
+            }
+
+            /* ORDER HEADER */
+
+            .order-header-card {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 1.5rem;
+
+                padding: 2rem;
+                border-radius: 1.4rem;
+            }
+
+            .invoice-number {
+                font-size: 1.8rem;
+                overflow-wrap: anywhere;
+            }
+
+            .order-date {
+                font-size: 1.2rem;
+            }
+
+            .status-badge {
+                font-size: 1.2rem;
+                padding: .9rem 1.4rem;
+            }
+
+            /* DETAIL CARD */
+
+            .detail-card {
+                width: 100%;
+                padding: 2rem;
+                margin-bottom: 1.5rem;
+                border-radius: 1.4rem;
+            }
+
+            .detail-card h2 {
+                font-size: 1.8rem;
+                margin-bottom: 1.5rem;
+            }
+
+            /* PRODUCT ITEM */
 
             .detail-item {
-                align-items: flex-start;
-                flex-wrap: wrap;
+                display: grid;
+                grid-template-columns: 7rem minmax(0, 1fr);
+                align-items: center;
+                gap: 1.2rem;
+
+                padding: 1.5rem 0;
             }
 
             .detail-item-image {
-                width: 6.5rem;
-                height: 6.5rem;
+                width: 7rem;
+                height: 7rem;
+                grid-row: span 2;
             }
 
             .detail-item-info {
-                min-width: calc(100% - 8rem);
+                min-width: 0;
+                width: 100%;
+            }
+
+            .detail-item-info h3 {
+                font-size: 1.4rem;
+                line-height: 1.5;
+                overflow-wrap: anywhere;
+            }
+
+            .detail-item-info p {
+                font-size: 1.1rem;
             }
 
             .detail-item-price {
                 width: 100%;
+                text-align: left;
+                padding: 0;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: .5rem;
+            }
+
+            .detail-item-price small {
+                font-size: 1rem;
+                margin: 0;
+            }
+
+            .detail-item-price strong {
+                font-size: 1.3rem;
+            }
+
+            /* SUMMARY */
+
+            .summary {
+                margin-top: 1.5rem;
+                padding-top: 1.5rem;
+            }
+
+            .summary-row {
+                font-size: 1.2rem;
+                padding: 1rem 0;
+            }
+
+            .summary-total {
+                gap: 1rem;
+                align-items: center;
+            }
+
+            .summary-total span {
+                font-size: 1.3rem;
+            }
+
+            .summary-total strong {
+                font-size: 1.8rem;
                 text-align: right;
-                padding-left: 8rem;
+            }
+
+            /* CUSTOMER INFORMATION */
+
+            .info-box {
+                gap: 1rem;
+                padding: 1.3rem 0;
+            }
+
+            .info-icon {
+                width: 3.8rem;
+                height: 3.8rem;
+                font-size: 1.3rem;
+            }
+
+            .info-content {
+                min-width: 0;
+            }
+
+            .info-content small {
+                font-size: 1rem;
+            }
+
+            .info-content strong {
+                font-size: 1.2rem;
+                overflow-wrap: anywhere;
+            }
+
+            /* ORDER TYPE */
+
+            .order-type-box {
+                padding: 1.3rem;
+                gap: 1rem;
+            }
+
+            .order-type-box i {
+                width: 3.8rem;
+                height: 3.8rem;
+                flex-shrink: 0;
+            }
+
+            .order-type-box strong {
+                font-size: 1.2rem;
+            }
+
+            .order-type-box span {
+                font-size: 1.05rem;
+                line-height: 1.6;
+            }
+
+            /* BUTTONS */
+
+            .cancel-btn,
+            .btn-kembali {
+                min-height: 4.8rem;
+                font-size: 1.3rem;
+                padding: 1.3rem 1.5rem;
+                border-radius: 1rem;
+            }
+
+            .cancel-info {
+                font-size: 1rem;
+                line-height: 1.6;
+            }
+
+            /* SECURITY */
+
+            .security-info {
+                padding: 1.5rem;
+                margin-top: 1.5rem;
+            }
+
+            .security-info h3 {
+                font-size: 1.3rem;
+            }
+
+            .security-info p {
+                font-size: 1.1rem;
+                line-height: 1.8;
+            }
+
+            /* FOOTER */
+
+            .footer .box-container {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 2rem;
+            }
+
+            .footer .box {
+                min-width: 0;
+            }
+
+            .footer .box a {
+                overflow-wrap: anywhere;
+                line-height: 1.7;
+            }
+
+            .footer .credit {
+                font-size: 1.1rem;
+                line-height: 1.8;
+                padding: 1.5rem 2rem;
+                text-align: center;
+            }
+
+        }
+
+        /* =====================================================
+   RESPONSIVE - SMALL MOBILE
+===================================================== */
+
+        @media (max-width: 480px) {
+
+            html {
+                font-size: 52%;
+            }
+
+            .header {
+                padding: 3rem 8%;
+                gap: .7rem;
+            }
+
+            .header .logo {
+                font-size: 1.8rem;
+            }
+
+            .header .user-box {
+                gap: .7rem;
+            }
+
+            .cart-link {
+                width: 3.8rem;
+                height: 3.8rem;
+            }
+
+            .user-profile-btn img {
+                width: 3.6rem;
+                height: 3.6rem;
+            }
+
+            #menu-btn {
+                font-size: 2.1rem;
+            }
+
+            .detail-hero {
+                padding: 11rem 4% 2.5rem;
+            }
+
+            .detail-hero h1 {
+                font-size: 2.7rem;
+            }
+
+            .detail-section {
+                padding: 1rem 3% 4rem;
+            }
+
+            .order-header-card,
+            .detail-card {
+                padding: 1.6rem;
+            }
+
+            .detail-item {
+                grid-template-columns: 6rem minmax(0, 1fr);
+                gap: 1rem;
+            }
+
+            .detail-item-image {
+                width: 6rem;
+                height: 6rem;
+            }
+
+            .summary-total {
+                align-items: flex-start;
+                flex-direction: column;
+                gap: .7rem;
+            }
+
+            .summary-total strong {
+                font-size: 1.9rem;
+                text-align: left;
+            }
+
+            .footer .box-container {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 1.5rem;
+            }
+
+        }
+
+        /* =====================================================
+   RESPONSIVE - EXTRA SMALL MOBILE
+===================================================== */
+
+        @media (max-width: 350px) {
+
+            .header .logo {
+                font-size: 1.6rem;
+            }
+
+            .header .user-box {
+                gap: .5rem;
+            }
+
+            .cart-link {
+                width: 3.5rem;
+                height: 3.5rem;
+            }
+
+            .user-profile-btn img {
+                width: 3.3rem;
+                height: 3.3rem;
+            }
+
+            .detail-card h2 {
+                font-size: 1.6rem;
+            }
+
+            .detail-item-info h3 {
+                font-size: 1.2rem;
+            }
+
+            .cancel-btn,
+            .btn-kembali {
+                font-size: 1.15rem;
             }
 
         }

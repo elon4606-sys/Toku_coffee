@@ -16,7 +16,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 /* =========================================================
-   CEK LOGIN
+   CEK LOGIN DAN ROLE
 ========================================================= */
 
 if (!isset($_SESSION['user_id'])) {
@@ -38,55 +38,34 @@ if ($role !== 'customer') {
 if (!function_exists('rupiah')) {
     function rupiah($angka)
     {
-        return 'Rp ' . number_format(
-            (float)$angka,
-            0,
-            ',',
-            '.'
-        );
+        return 'Rp ' . number_format((float)$angka, 0, ',', '.');
     }
 }
 
 if (!function_exists('e')) {
     function e($text)
     {
-        return htmlspecialchars(
-            (string)$text,
-            ENT_QUOTES,
-            'UTF-8'
-        );
+        return htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
     }
 }
 
 /* =========================================================
-   USER
+   DATA USER
 ========================================================= */
 
 $userId = (int)($_SESSION['user_id'] ?? 0);
 
-$namaUser =
-    $_SESSION['full_name']
+$namaUser = $_SESSION['full_name']
     ?? $_SESSION['username']
     ?? 'Pelanggan';
 
-$username =
-    $_SESSION['username']
-    ?? '';
-
-$emailUser =
-    $_SESSION['email']
-    ?? '';
-
+$username = $_SESSION['username'] ?? '';
+$emailUser = $_SESSION['email'] ?? '';
 $avatarName = urlencode($namaUser);
-
-/* =========================================================
-   AMBIL DATA USER
-========================================================= */
 
 $dataUser = [];
 
 if ($userId > 0) {
-
     $sqlUser = "
         SELECT
             id,
@@ -104,20 +83,13 @@ if ($userId > 0) {
     $stmtUser = $conn->prepare($sqlUser);
 
     if ($stmtUser) {
-
-        $stmtUser->bind_param(
-            "i",
-            $userId
-        );
-
+        $stmtUser->bind_param("i", $userId);
         $stmtUser->execute();
 
         $resultUser = $stmtUser->get_result();
 
         if ($resultUser) {
-            $dataUser =
-                $resultUser->fetch_assoc()
-                ?? [];
+            $dataUser = $resultUser->fetch_assoc() ?? [];
         }
 
         $stmtUser->close();
@@ -128,28 +100,12 @@ if ($userId > 0) {
    DATA DEFAULT CHECKOUT
 ========================================================= */
 
-$namaCheckout =
-    $dataUser['full_name']
-    ?? $namaUser;
-
-$emailCheckout =
-    $dataUser['email']
-    ?? $emailUser;
-
-$teleponCheckout =
-    $dataUser['phone']
-    ?? '';
-
-$kotaCheckout =
-    $dataUser['city']
-    ?? '';
-
-$alamatCheckout =
-    $dataUser['address']
-    ?? '';
-
-$metodePembayaranCheckout =
-    '';
+$namaCheckout = $dataUser['full_name'] ?? $namaUser;
+$emailCheckout = $dataUser['email'] ?? $emailUser;
+$teleponCheckout = $dataUser['phone'] ?? '';
+$kotaCheckout = $dataUser['city'] ?? '';
+$alamatCheckout = $dataUser['address'] ?? '';
+$metodePembayaranCheckout = '';
 
 /* =========================================================
    JUMLAH KERANJANG
@@ -157,18 +113,9 @@ $metodePembayaranCheckout =
 
 $jumlahKeranjang = 0;
 
-if (
-    isset($_SESSION['keranjang']) &&
-    is_array($_SESSION['keranjang'])
-) {
-
-    foreach (
-        $_SESSION['keranjang']
-        as $item
-    ) {
-
-        $jumlahKeranjang +=
-            (int)($item['qty'] ?? 0);
+if (isset($_SESSION['keranjang']) && is_array($_SESSION['keranjang'])) {
+    foreach ($_SESSION['keranjang'] as $item) {
+        $jumlahKeranjang += (int)($item['qty'] ?? 0);
     }
 }
 
@@ -181,11 +128,7 @@ if (
     !is_array($_SESSION['keranjang']) ||
     empty($_SESSION['keranjang'])
 ) {
-
-    header(
-        "Location: keranjang.php?error=keranjang_kosong"
-    );
-
+    header("Location: keranjang.php?error=keranjang_kosong");
     exit;
 }
 
@@ -195,22 +138,11 @@ if (
 
 $idProdukList = [];
 
-foreach (
-    $_SESSION['keranjang']
-    as $item
-) {
+foreach ($_SESSION['keranjang'] as $item) {
+    $id = (int)($item['id'] ?? 0);
+    $qty = (int)($item['qty'] ?? 0);
 
-    $id =
-        (int)($item['id'] ?? 0);
-
-    $qty =
-        (int)($item['qty'] ?? 0);
-
-    if (
-        $id > 0 &&
-        $qty > 0
-    ) {
-
+    if ($id > 0 && $qty > 0) {
         $idProdukList[] = $id;
     }
 }
@@ -220,39 +152,14 @@ foreach (
 ========================================================= */
 
 $produkCheckout = [];
-
 $totalItem = 0;
-
 $subtotal = 0;
 
-/* =========================================================
-   QUERY PRODUK
-========================================================= */
-
 if (!empty($idProdukList)) {
+    $idProdukList = array_values(array_unique($idProdukList));
 
-    $idProdukList =
-        array_values(
-            array_unique(
-                $idProdukList
-            )
-        );
-
-    $placeholders =
-        implode(
-            ',',
-            array_fill(
-                0,
-                count($idProdukList),
-                '?'
-            )
-        );
-
-    $types =
-        str_repeat(
-            'i',
-            count($idProdukList)
-        );
+    $placeholders = implode(',', array_fill(0, count($idProdukList), '?'));
+    $types = str_repeat('i', count($idProdukList));
 
     $sqlProduk = "
         SELECT
@@ -270,174 +177,88 @@ if (!empty($idProdukList)) {
         AND p.status = 'aktif'
     ";
 
-    $stmtProduk =
-        $conn->prepare(
-            $sqlProduk
-        );
+    $stmtProduk = $conn->prepare($sqlProduk);
 
     if ($stmtProduk) {
-
-        $stmtProduk->bind_param(
-            $types,
-            ...$idProdukList
-        );
-
+        $stmtProduk->bind_param($types, ...$idProdukList);
         $stmtProduk->execute();
 
-        $resultProduk =
-            $stmtProduk->get_result();
-
+        $resultProduk = $stmtProduk->get_result();
         $dataProdukDB = [];
 
         if ($resultProduk) {
-
-            while (
-                $row =
-                $resultProduk->fetch_assoc()
-            ) {
-
+            while ($row = $resultProduk->fetch_assoc()) {
                 $dataProdukDB[(int)$row['id']] = $row;
             }
         }
 
         $stmtProduk->close();
 
-        /* =================================================
-           GABUNG DATA PRODUK DENGAN KERANJANG
-        ================================================= */
-
-        foreach (
-            $_SESSION['keranjang']
-            as $item
-        ) {
-
-            $id =
-                (int)($item['id'] ?? 0);
-
-            $qty =
-                (int)($item['qty'] ?? 0);
+        foreach ($_SESSION['keranjang'] as $item) {
+            $id = (int)($item['id'] ?? 0);
+            $qty = (int)($item['qty'] ?? 0);
 
             if (
                 $id <= 0 ||
                 $qty <= 0 ||
-                !isset(
-                    $dataProdukDB[$id]
-                )
+                !isset($dataProdukDB[$id])
             ) {
                 continue;
             }
 
-            $produk =
-                $dataProdukDB[$id];
+            $produk = $dataProdukDB[$id];
+            $harga = (float)$produk['harga'];
+            $jumlah = $harga * $qty;
 
-            $harga =
-                (float)$produk['harga'];
+            /* GAMBAR PRODUK */
 
-            $jumlah =
-                $harga * $qty;
-
-            /* =================================================
-               GAMBAR PRODUK
-            ================================================= */
-
-            $gambar =
-                trim(
-                    $produk['gambar'] ?? ''
-                );
+            $gambar = trim($produk['gambar'] ?? '');
 
             if (!empty($gambar)) {
-
                 if (
                     strpos($gambar, 'http://') === 0 ||
                     strpos($gambar, 'https://') === 0
                 ) {
-
                     // URL tetap digunakan
-
-                } elseif (
-                    strpos($gambar, '../upload/') === 0
-                ) {
-
-                    // Sudah benar
-
+                } elseif (strpos($gambar, '../upload/') === 0) {
+                    // Path sudah benar
                 } else {
-
-                    $gambar =
-                        '../upload/' .
-                        basename($gambar);
+                    $gambar = '../upload/' . basename($gambar);
                 }
             }
 
             if (empty($gambar)) {
-
-                $gambar =
-                    '../upload/toku-americano.png';
+                $gambar = '../upload/toku-americano.png';
             }
 
-            /* =================================================
-               KATEGORI
-            ================================================= */
+            /* KATEGORI */
 
-            $kategoriDB =
-                strtolower(
-                    trim(
-                        $produk['nama_kategori']
-                            ?? ''
-                    )
-                );
+            $kategoriDB = strtolower(trim($produk['nama_kategori'] ?? ''));
 
-            if (
-                $kategoriDB === 'kopi'
-            ) {
-
-                $kategori =
-                    'Kopi';
+            if ($kategoriDB === 'kopi') {
+                $kategori = 'Kopi';
             } elseif (
                 $kategoriDB === 'minuman' ||
                 $kategoriDB === 'non coffee' ||
                 $kategoriDB === 'non-kopi' ||
                 $kategoriDB === 'non kopi'
             ) {
-
-                $kategori =
-                    'Non-Kopi';
+                $kategori = 'Non-Kopi';
             } else {
-
-                $kategori =
-                    $produk['nama_kategori']
-                    ?? 'Umum';
+                $kategori = $produk['nama_kategori'] ?? 'Umum';
             }
 
-            /* =================================================
-               SIMPAN DATA PRODUK
-            ================================================= */
-
             $produkCheckout[] = [
-
-                'id' =>
-                $id,
-
-                'nama_produk' =>
-                $produk['nama_produk'],
-
-                'harga' =>
-                $harga,
-
-                'qty' =>
-                $qty,
-
-                'jumlah' =>
-                $jumlah,
-
-                'gambar' =>
-                $gambar,
-
-                'kategori' =>
-                $kategori
+                'id' => $id,
+                'nama_produk' => $produk['nama_produk'],
+                'harga' => $harga,
+                'qty' => $qty,
+                'jumlah' => $jumlah,
+                'gambar' => $gambar,
+                'kategori' => $kategori
             ];
 
             $totalItem += $qty;
-
             $subtotal += $jumlah;
         }
     }
@@ -448,13 +269,9 @@ if (!empty($idProdukList)) {
 ========================================================= */
 
 if (empty($produkCheckout)) {
-
     $_SESSION['keranjang'] = [];
 
-    header(
-        "Location: keranjang.php?error=produk_tidak_valid"
-    );
-
+    header("Location: keranjang.php?error=produk_tidak_valid");
     exit;
 }
 
@@ -483,22 +300,9 @@ $pickupAddress = 'Ambil langsung di outlet Toku Coffee';
    PROMO / DISKON
 ========================================================= */
 
-$kodePromo =
-    strtoupper(
-        trim(
-            $_SESSION['promo_code'] ?? ''
-        )
-    );
-
-$namaPromo =
-    trim(
-        $_SESSION['promo_name'] ?? ''
-    );
-
-$diskonPromo =
-    (float)(
-        $_SESSION['promo_discount'] ?? 0
-    );
+$kodePromo = strtoupper(trim($_SESSION['promo_code'] ?? ''));
+$namaPromo = trim($_SESSION['promo_name'] ?? '');
+$diskonPromo = (float)($_SESSION['promo_discount'] ?? 0);
 
 /* =========================================================
    VALIDASI ULANG PROMO
@@ -506,62 +310,33 @@ $diskonPromo =
 
 if ($kodePromo !== '') {
 
-    /* =====================================================
-       TOKUBARU
-    ===================================================== */
-
     if ($kodePromo === 'TOKUBARU') {
-
         $jumlahPesananUser = 0;
 
-        $stmtPromo =
-            $conn->prepare("
-                SELECT COUNT(*) AS total
-                FROM pesanan
-                WHERE user_id = ?
-                AND status != 'Dibatalkan'
-            ");
+        $stmtPromo = $conn->prepare("
+            SELECT COUNT(*) AS total
+            FROM pesanan
+            WHERE user_id = ?
+            AND status != 'Dibatalkan'
+        ");
 
         if ($stmtPromo) {
-
-            $stmtPromo->bind_param(
-                "i",
-                $userId
-            );
-
+            $stmtPromo->bind_param("i", $userId);
             $stmtPromo->execute();
 
-            $resultPromo =
-                $stmtPromo->get_result();
+            $resultPromo = $stmtPromo->get_result();
 
             if ($resultPromo) {
-
-                $dataPromo =
-                    $resultPromo->fetch_assoc();
-
-                $jumlahPesananUser =
-                    (int)(
-                        $dataPromo['total']
-                        ?? 0
-                    );
+                $dataPromo = $resultPromo->fetch_assoc();
+                $jumlahPesananUser = (int)($dataPromo['total'] ?? 0);
             }
 
             $stmtPromo->close();
         }
 
-        /* =================================================
-           CEK SYARAT
-        ================================================= */
-
-        if (
-            $subtotal < 50000 ||
-            $jumlahPesananUser > 0
-        ) {
-
+        if ($subtotal < 50000 || $jumlahPesananUser > 0) {
             $kodePromo = '';
-
             $namaPromo = '';
-
             $diskonPromo = 0;
 
             unset(
@@ -570,39 +345,17 @@ if ($kodePromo !== '') {
                 $_SESSION['promo_discount']
             );
         } else {
-
-            $diskonPromo =
-                min(
-                    $subtotal * 0.20,
-                    15000
-                );
-
-            $namaPromo =
-                'Diskon 20% Pelanggan Baru';
+            $diskonPromo = min($subtotal * 0.20, 15000);
+            $namaPromo = 'Diskon 20% Pelanggan Baru';
         }
-    }
+    } elseif ($kodePromo === 'TOKUHEMAT') {
 
-    /* =====================================================
-       TOKUHEMAT
-    ===================================================== */ elseif (
-        $kodePromo === 'TOKUHEMAT'
-    ) {
-
-        if (
-            $subtotal >= 75000
-        ) {
-
-            $diskonPromo =
-                10000;
-
-            $namaPromo =
-                'Potongan Rp10.000';
+        if ($subtotal >= 75000) {
+            $diskonPromo = 10000;
+            $namaPromo = 'Potongan Rp10.000';
         } else {
-
             $kodePromo = '';
-
             $namaPromo = '';
-
             $diskonPromo = 0;
 
             unset(
@@ -611,32 +364,14 @@ if ($kodePromo !== '') {
                 $_SESSION['promo_discount']
             );
         }
-    }
+    } elseif ($kodePromo === 'TOKUWEEKEND') {
 
-    /* =====================================================
-       TOKUWEEKEND
-    ===================================================== */ elseif (
-        $kodePromo === 'TOKUWEEKEND'
-    ) {
-
-        if (
-            $subtotal >= 100000
-        ) {
-
-            $diskonPromo =
-                min(
-                    $subtotal * 0.15,
-                    20000
-                );
-
-            $namaPromo =
-                'Weekend Coffee Sale';
+        if ($subtotal >= 100000) {
+            $diskonPromo = min($subtotal * 0.15, 20000);
+            $namaPromo = 'Weekend Coffee Sale';
         } else {
-
             $kodePromo = '';
-
             $namaPromo = '';
-
             $diskonPromo = 0;
 
             unset(
@@ -645,16 +380,9 @@ if ($kodePromo !== '') {
                 $_SESSION['promo_discount']
             );
         }
-    }
-
-    /* =====================================================
-       PROMO TIDAK DIKENAL
-    ===================================================== */ else {
-
+    } else {
         $kodePromo = '';
-
         $namaPromo = '';
-
         $diskonPromo = 0;
 
         unset(
@@ -669,27 +397,14 @@ if ($kodePromo !== '') {
    BATASI DISKON
 ========================================================= */
 
-$diskonPromo =
-    min(
-        max(
-            0,
-            $diskonPromo
-        ),
-        $subtotal
-    );
+$diskonPromo = min(max(0, $diskonPromo), $subtotal);
 
 /* =========================================================
    TOTAL BAYAR
 ========================================================= */
 
-$totalSetelahPromo =
-    max(
-        0,
-        $subtotal - $diskonPromo
-    );
-
-$totalBayar =
-    $totalSetelahPromo + $ongkir;
+$totalSetelahPromo = max(0, $subtotal - $diskonPromo);
+$totalBayar = $totalSetelahPromo + $ongkir;
 
 /* =========================================================
    ERROR
@@ -705,213 +420,96 @@ if (
     $_SERVER['REQUEST_METHOD'] === 'POST' &&
     ($_POST['action'] ?? '') === 'buat_pesanan'
 ) {
-
-    /* =====================================================
-       DATA FORM
-    ===================================================== */
-
-    $nama =
-        trim(
-            $_POST['nama'] ?? ''
-        );
-
-    $email =
-        trim(
-            $_POST['email'] ?? ''
-        );
-
-    $telepon =
-        trim(
-            $_POST['telepon'] ?? ''
-        );
-
-    $kota =
-        trim(
-            $_POST['kota'] ?? ''
-        );
-
-    $alamat =
-        trim(
-            $_POST['alamat'] ?? ''
-        );
-
-    $metodePembayaran =
-        trim(
-            $_POST['metode_pembayaran'] ?? ''
-        );
-
-    $tipePesanan =
-        trim(
-            $_POST['tipe_pesanan'] ?? 'Delivery'
-        );
+    $nama = trim($_POST['nama'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $telepon = trim($_POST['telepon'] ?? '');
+    $kota = trim($_POST['kota'] ?? '');
+    $alamat = trim($_POST['alamat'] ?? '');
+    $metodePembayaran = trim($_POST['metode_pembayaran'] ?? '');
+    $tipePesanan = trim($_POST['tipe_pesanan'] ?? 'Delivery');
 
     if (!in_array($tipePesanan, ['Take Away', 'Delivery'], true)) {
         $tipePesanan = 'Delivery';
     }
 
+    /* Hitung ulang ongkir berdasarkan pilihan terbaru */
+
     $ongkir = ($tipePesanan === 'Delivery') ? 10000 : 0;
 
-    /* =====================================================
-       TAMPILKAN KEMBALI DATA FORM
-    ===================================================== */
+    $totalSetelahPromo = max(0, $subtotal - $diskonPromo);
+    $totalBayar = $totalSetelahPromo + $ongkir;
 
-    $namaCheckout =
-        $nama;
+    /* TAMPILKAN KEMBALI DATA FORM */
 
-    $emailCheckout =
-        $email;
+    $namaCheckout = $nama;
+    $emailCheckout = $email;
+    $teleponCheckout = $telepon;
+    $kotaCheckout = $kota;
+    $alamatCheckout = $alamat;
+    $metodePembayaranCheckout = $metodePembayaran;
+    $orderTypeCheckout = $tipePesanan;
 
-    $teleponCheckout =
-        $telepon;
-
-    $kotaCheckout =
-        $kota;
-
-    $alamatCheckout =
-        $alamat;
-
-    $metodePembayaranCheckout =
-        $metodePembayaran;
-
-    $orderTypeCheckout =
-        $tipePesanan;
-
-    /* =====================================================
-       VALIDASI
-    ===================================================== */
+    /* VALIDASI */
 
     if ($nama === '') {
-
-        $errorCheckout =
-            'Nama pelanggan wajib diisi.';
+        $errorCheckout = 'Nama pelanggan wajib diisi.';
     } elseif ($telepon === '') {
-
-        $errorCheckout =
-            'Nomor telepon wajib diisi.';
-    } elseif (!in_array($tipePesanan, ['Take Away', 'Delivery'], true)) {
-
-        $errorCheckout =
-            'Silakan pilih tipe pesanan.';
+        $errorCheckout = 'Nomor telepon wajib diisi.';
     } elseif ($tipePesanan === 'Delivery' && $kota === '') {
-
-        $errorCheckout =
-            'Kota wajib diisi untuk Delivery.';
+        $errorCheckout = 'Kota wajib diisi untuk Delivery.';
     } elseif ($tipePesanan === 'Delivery' && $alamat === '') {
-
-        $errorCheckout =
-            'Alamat lengkap wajib diisi untuk Delivery.';
+        $errorCheckout = 'Alamat lengkap wajib diisi untuk Delivery.';
     } elseif (
         !in_array(
             $metodePembayaran,
-            [
-                'COD',
-                'QRIS',
-                'Transfer Bank',
-                'E-Wallet'
-            ],
+            ['COD', 'QRIS', 'Transfer Bank', 'E-Wallet'],
             true
         )
     ) {
-
-        $errorCheckout =
-            'Silakan pilih metode pembayaran.';
+        $errorCheckout = 'Silakan pilih metode pembayaran.';
     } elseif ($userId <= 0) {
-
-        $errorCheckout =
-            'Data pengguna tidak ditemukan.';
+        $errorCheckout = 'Data pengguna tidak ditemukan.';
     } else {
 
-        /* =================================================
-           BUAT INVOICE
-        ================================================= */
+        /* BUAT INVOICE */
 
-        $invoice =
-            'TOKU-' .
+        $invoice = 'TOKU-' .
             date('YmdHis') .
             '-' .
-            strtoupper(
-                substr(
-                    bin2hex(
-                        random_bytes(3)
-                    ),
-                    0,
-                    6
-                )
-            );
+            strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
 
-        /* =================================================
-           DATA CHECKOUT KE SESSION
-        ================================================= */
+        /* DATA CHECKOUT KE SESSION */
 
         $_SESSION['checkout'] = [
-
-            'user_id' =>
-            $userId,
-
-            'nama' =>
-            $nama,
-
-            'email' =>
-            $email,
-
-            'telepon' =>
-            $telepon,
-
-            'kota' =>
-            $kota,
-
-            'alamat' =>
-            $alamat,
-
-            'tipe_pesanan' =>
-            $tipePesanan,
-
-            'ongkir' =>
-            $ongkir,
-
-            'pickup_location' =>
-            $pickupLocation,
-
-            'metode_pembayaran' =>
-            $metodePembayaran,
-
-            'subtotal' =>
-            $subtotal,
-
-            'kode_promo' =>
-            $kodePromo,
-
-            'nama_promo' =>
-            $namaPromo,
-
-            'diskon_promo' =>
-            $diskonPromo,
-
-            'total' =>
-            $totalBayar,
-
-            'invoice' =>
-            $invoice,
-
-            'tanggal' =>
-            date('Y-m-d H:i:s')
+            'user_id' => $userId,
+            'nama' => $nama,
+            'email' => $email,
+            'telepon' => $telepon,
+            'kota' => $kota,
+            'alamat' => $alamat,
+            'tipe_pesanan' => $tipePesanan,
+            'ongkir' => $ongkir,
+            'pickup_location' => $pickupLocation,
+            'metode_pembayaran' => $metodePembayaran,
+            'subtotal' => $subtotal,
+            'kode_promo' => $kodePromo,
+            'nama_promo' => $namaPromo,
+            'diskon_promo' => $diskonPromo,
+            'total' => $totalBayar,
+            'invoice' => $invoice,
+            'tanggal' => date('Y-m-d H:i:s')
         ];
 
         /* =================================================
            JIKA COD
         ================================================= */
 
-        if (
-            $metodePembayaran === 'COD'
-        ) {
+        if ($metodePembayaran === 'COD') {
 
             try {
-
                 $conn->begin_transaction();
 
-                /* =========================================
-                   INSERT PESANAN
-                ========================================= */
+                /* INSERT PESANAN */
 
                 $sqlPesanan = "
                     INSERT INTO pesanan
@@ -926,30 +524,14 @@ if (
                         ongkir,
                         status
                     )
-                    VALUES
-                    (
-                        ?,
-                        ?,
-                        ?,
-                        ?,
-                        ?,
-                        ?,
-                        ?,
-                        ?,
-                        'Menunggu'
-                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu')
                 ";
 
-                $stmtPesanan =
-                    $conn->prepare(
-                        $sqlPesanan
-                    );
+                $stmtPesanan = $conn->prepare($sqlPesanan);
 
                 if (!$stmtPesanan) {
-
                     throw new Exception(
-                        'Gagal menyiapkan pesanan: ' .
-                            $conn->error
+                        'Gagal menyiapkan pesanan: ' . $conn->error
                     );
                 }
 
@@ -965,24 +547,16 @@ if (
                     $ongkir
                 );
 
-                if (
-                    !$stmtPesanan->execute()
-                ) {
-
+                if (!$stmtPesanan->execute()) {
                     throw new Exception(
-                        'Gagal menyimpan pesanan: ' .
-                            $stmtPesanan->error
+                        'Gagal menyimpan pesanan: ' . $stmtPesanan->error
                     );
                 }
 
-                $pesananId =
-                    $conn->insert_id;
-
+                $pesananId = $conn->insert_id;
                 $stmtPesanan->close();
 
-                /* =========================================
-                   INSERT DETAIL
-                ========================================= */
+                /* INSERT DETAIL PESANAN */
 
                 $sqlDetail = "
                     INSERT INTO detail_pesanan
@@ -992,41 +566,21 @@ if (
                         jumlah,
                         harga
                     )
-                    VALUES
-                    (
-                        ?,
-                        ?,
-                        ?,
-                        ?
-                    )
+                    VALUES (?, ?, ?, ?)
                 ";
 
-                $stmtDetail =
-                    $conn->prepare(
-                        $sqlDetail
-                    );
+                $stmtDetail = $conn->prepare($sqlDetail);
 
                 if (!$stmtDetail) {
-
                     throw new Exception(
-                        'Gagal menyiapkan detail pesanan: ' .
-                            $conn->error
+                        'Gagal menyiapkan detail pesanan: ' . $conn->error
                     );
                 }
 
-                foreach (
-                    $produkCheckout
-                    as $produk
-                ) {
-
-                    $produkId =
-                        (int)$produk['id'];
-
-                    $jumlahProduk =
-                        (int)$produk['qty'];
-
-                    $hargaProduk =
-                        (float)$produk['harga'];
+                foreach ($produkCheckout as $produk) {
+                    $produkId = (int)$produk['id'];
+                    $jumlahProduk = (int)$produk['qty'];
+                    $hargaProduk = (float)$produk['harga'];
 
                     $stmtDetail->bind_param(
                         "iiid",
@@ -1036,97 +590,49 @@ if (
                         $hargaProduk
                     );
 
-                    if (
-                        !$stmtDetail->execute()
-                    ) {
-
+                    if (!$stmtDetail->execute()) {
                         throw new Exception(
-                            'Gagal menyimpan detail pesanan: ' .
-                                $stmtDetail->error
+                            'Gagal menyimpan detail pesanan: ' . $stmtDetail->error
                         );
                     }
                 }
 
                 $stmtDetail->close();
 
-                /* =========================================
-                   COMMIT
-                ========================================= */
+                /* COMMIT */
 
                 $conn->commit();
 
-                /* =========================================
-                   SIMPAN PESANAN TERAKHIR
-                ========================================= */
+                /* SIMPAN PESANAN TERAKHIR */
 
                 $_SESSION['pesanan_terakhir'] = [
-
-                    'pesanan_id' =>
-                    $pesananId,
-
-                    'invoice' =>
-                    $invoice,
-
-                    'nama' =>
-                    $nama,
-
-                    'email' =>
-                    $email,
-
-                    'telepon' =>
-                    $telepon,
-
-                    'kota' =>
-                    $kota,
-
-                    'alamat' =>
-                    $alamat,
-
-                    'tipe_pesanan' =>
-                    $tipePesanan,
-
-                    'ongkir' =>
-                    $ongkir,
-
-                    'metode_pembayaran' =>
-                    $metodePembayaran,
-
-                    'subtotal' =>
-                    $subtotal,
-
-                    'kode_promo' =>
-                    $kodePromo,
-
-                    'nama_promo' =>
-                    $namaPromo,
-
-                    'diskon_promo' =>
-                    $diskonPromo,
-
-                    'total' =>
-                    $totalBayar,
-
-                    'tanggal' =>
-                    date('Y-m-d H:i:s')
+                    'pesanan_id' => $pesananId,
+                    'invoice' => $invoice,
+                    'nama' => $nama,
+                    'email' => $email,
+                    'telepon' => $telepon,
+                    'kota' => $kota,
+                    'alamat' => $alamat,
+                    'tipe_pesanan' => $tipePesanan,
+                    'ongkir' => $ongkir,
+                    'metode_pembayaran' => $metodePembayaran,
+                    'subtotal' => $subtotal,
+                    'kode_promo' => $kodePromo,
+                    'nama_promo' => $namaPromo,
+                    'diskon_promo' => $diskonPromo,
+                    'total' => $totalBayar,
+                    'tanggal' => date('Y-m-d H:i:s')
                 ];
 
-                /* =========================================
-                   KOSONGKAN KERANJANG
-                ========================================= */
+                /* KOSONGKAN KERANJANG */
 
                 $_SESSION['keranjang'] = [];
 
-                /* =========================================
-                   HAPUS CHECKOUT SEMENTARA
-                ========================================= */
+                /* HAPUS CHECKOUT SEMENTARA */
 
-                unset(
-                    $_SESSION['checkout']
-                );
+                unset($_SESSION['checkout']);
 
-                /* =========================================
-                   HAPUS PROMO
-                ========================================= */
+                /* HAPUS PROMO */
 
                 unset(
                     $_SESSION['promo_code'],
@@ -1134,43 +640,18 @@ if (
                     $_SESSION['promo_name']
                 );
 
-                /* =========================================
-                   LANGSUNG PESANAN SELESAI
-                ========================================= */
-
-                header(
-                    "Location: pesanan-selesai.php"
-                );
-
+                header("Location: pesanan-selesai.php");
                 exit;
             } catch (Throwable $e) {
 
-                if (
-                    method_exists(
-                        $conn,
-                        'rollback'
-                    )
-                ) {
-
-                    $conn->rollback();
-                }
-
-                $errorCheckout =
-                    $e->getMessage();
+                $conn->rollback();
+                $errorCheckout = $e->getMessage();
             }
         } else {
 
-            /* =================================================
-               TRANSFER / QRIS / E-WALLET
+            /* TRANSFER / QRIS / E-WALLET */
 
-               Tidak insert database di sini.
-               Data checkout dibawa ke pembayaran.php.
-            ================================================= */
-
-            header(
-                "Location: pembayaran.php"
-            );
-
+            header("Location: pembayaran.php");
             exit;
         }
     }
@@ -1182,25 +663,13 @@ if (
 <html lang="id">
 
 <head>
-
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0">
+    <title>Checkout - Toku Coffee</title>
 
-    <title>
-        Checkout - Toku Coffee
-    </title>
-
-    <link
-        rel="preconnect"
-        href="https://fonts.googleapis.com">
-
-    <link
-        rel="preconnect"
-        href="https://fonts.googleapis.com"
-        crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
     <link
         href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap"
@@ -1210,32 +679,75 @@ if (
         rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
-    <link
-        rel="stylesheet"
-        href="../css/style.css">
+    <link rel="stylesheet" href="../css/style.css">
 
     <style>
+        /* =========================================================
+           1. GLOBAL
+        ========================================================= */
+
+        :root {
+            --checkout-main: var(--main-color, #443);
+            --checkout-green: var(--green, #527853);
+            --checkout-blue: var(--blue, #557a95);
+            --checkout-text: #443;
+            --checkout-heading: #2d211b;
+            --checkout-muted: #777;
+            --checkout-border: #e8e3dc;
+            --checkout-background: #faf9f5;
+            --checkout-radius: 1.8rem;
+            --checkout-shadow: 0 1.5rem 3rem rgba(68, 51, 51, .06);
+        }
+
         * {
-            font-family: 'Poppins', sans-serif;
             box-sizing: border-box;
+            font-family: 'Poppins', sans-serif;
         }
 
         html {
             scroll-behavior: smooth;
+            font-size: 62.5%;
         }
 
         body {
-            background: #faf9f5;
-            color: #443;
+            margin: 0;
+            overflow-x: hidden;
+            background: var(--checkout-background);
+            color: var(--checkout-text);
         }
+
+        button,
+        input,
+        textarea {
+            font-family: 'Poppins', sans-serif;
+        }
+
+        button,
+        a {
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        img {
+            max-width: 100%;
+        }
+
+        .checkout-hero,
+        .checkout-section {
+            width: 100%;
+        }
+
+        /* =========================================================
+           2. HEADER
+        ========================================================= */
 
         .header .logo {
             display: flex;
             align-items: center;
+            color: var(--checkout-text);
             text-decoration: none;
-            color: #443;
             font-weight: 700;
             letter-spacing: .1rem;
+            white-space: nowrap;
         }
 
         .toku-logo-text {
@@ -1243,18 +755,18 @@ if (
         }
 
         .toku-logo-text span {
-            color: var(--main-color);
+            color: var(--checkout-main);
         }
 
         .header .navbar a {
-            color: #443;
-            text-decoration: none;
+            color: var(--checkout-text);
             font-size: 1.7rem;
+            text-decoration: none;
             transition: .2s ease;
         }
 
         .header .navbar a:hover {
-            color: var(--main-color);
+            color: var(--checkout-main);
         }
 
         .header .user-box {
@@ -1265,32 +777,40 @@ if (
 
         .cart-link {
             position: relative;
-            width: 4.5rem;
-            height: 4.5rem;
             display: flex;
             align-items: center;
             justify-content: center;
+            width: 4.5rem;
+            height: 4.5rem;
+            flex-shrink: 0;
             border: .1rem solid #ddd;
             border-radius: 50%;
             background: #fff;
-            color: var(--main-color);
+            color: var(--checkout-main);
             font-size: 1.8rem;
             text-decoration: none;
+            transition: .2s ease;
+        }
+
+        .cart-link:hover {
+            border-color: var(--checkout-main);
+            background: #f5f2ea;
+            transform: translateY(-2px);
         }
 
         .cart-link .count {
             position: absolute;
             top: -.5rem;
             right: -.5rem;
-            min-width: 2rem;
-            height: 2rem;
-            padding: 0 .4rem;
             display: flex;
             align-items: center;
             justify-content: center;
+            min-width: 2rem;
+            height: 2rem;
+            padding: 0 .4rem;
+            border-radius: 50%;
             background: #a94442;
             color: #fff;
-            border-radius: 50%;
             font-size: 1rem;
             font-weight: 600;
         }
@@ -1301,151 +821,73 @@ if (
             gap: 1rem;
         }
 
-        .user-profile-link {
-            display: block;
+        .user-avatar-wrapper {
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        .user-profile-link,
+        .user-profile-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
             width: 4.5rem;
             height: 4.5rem;
         }
 
-        .user-profile-link img {
+        .user-profile-btn {
+            padding: 0;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .user-profile-link img,
+        .user-profile-btn img {
+            display: block;
             width: 100%;
             height: 100%;
-            object-fit: cover;
-            border-radius: 50%;
             border: .2rem solid #eee;
+            border-radius: 50%;
+            object-fit: cover;
         }
 
         .user-data h4 {
             margin: 0;
-            font-size: 1.4rem;
             color: #333;
+            font-size: 1.4rem;
             font-weight: 600;
             white-space: nowrap;
         }
 
         .user-data a {
+            color: var(--checkout-main);
             font-size: 1.2rem;
-            color: var(--main-color);
             text-decoration: none;
         }
 
-        .checkout-hero {
-            padding: 12rem 7% 4rem;
-            text-align: center;
-            background: #faf9f5;
+        .user-data a:hover {
+            text-decoration: underline;
         }
 
-        .checkout-label {
-            display: inline-flex;
-            align-items: center;
-            gap: .7rem;
-            background: #f4efe7;
-            color: var(--main-color);
-            border-radius: 5rem;
-            padding: .7rem 1.6rem;
-            font-size: 1.3rem;
-            font-weight: 600;
-            margin-bottom: 1.3rem;
-        }
-
-        .checkout-hero h1 {
-            font-size: 3.5rem;
-            color: #2d211b;
-            margin-bottom: .8rem;
-        }
-
-        .checkout-hero h1 span {
-            color: var(--main-color);
-        }
-
-        .checkout-hero p {
-            font-size: 1.5rem;
-            color: #777;
-        }
-
-        .checkout-steps {
-            max-width: 70rem;
-            margin: 0 auto 3rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .step {
-            display: flex;
-            align-items: center;
-            gap: .8rem;
-            color: #999;
-            font-size: 1.2rem;
-            font-weight: 500;
-        }
-
-        .step.active {
-            color: var(--main-color);
-        }
-
-        .step-number {
-            width: 3.5rem;
-            height: 3.5rem;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border: .1rem solid #ddd;
-            background: #fff;
-            font-weight: 600;
-        }
-
-        .step.active .step-number {
-            background: var(--main-color);
-            border-color: var(--main-color);
-            color: #fff;
-        }
-
-        .step-line {
-            width: 7rem;
-            height: .1rem;
-            background: #ddd;
-            margin: 0 1rem;
-        }
-
-        .user-avatar-wrapper {
-            position: relative;
-        }
-
-        .user-profile-btn {
-            border: none;
-            background: transparent;
-            padding: 0;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-        }
-
-        .user-profile-btn img {
-            width: 42px;
-            height: 42px;
-            border-radius: 50%;
-            object-fit: cover;
-            display: block;
-        }
+        /* =========================================================
+           3. USER DROPDOWN
+        ========================================================= */
 
         .user-dropdown {
             position: absolute;
-            top: 52px;
+            top: 5.2rem;
             right: 0;
-            width: 180px;
+            z-index: 9999;
+            width: 18rem;
+            padding: .8rem;
+            border-radius: 1rem;
             background: #fff;
-            border-radius: 10px;
-            padding: 8px;
-            box-shadow: 0 8px 25px rgba(0, 0, 0, .15);
-
+            box-shadow: 0 .8rem 2.5rem rgba(0, 0, 0, .15);
             opacity: 0;
             visibility: hidden;
-            transform: translateY(-8px);
-
+            transform: translateY(-.8rem);
             transition: .25s ease;
-            z-index: 9999;
         }
 
         .user-dropdown.active {
@@ -1457,14 +899,13 @@ if (
         .user-dropdown a {
             display: flex;
             align-items: center;
-            gap: 10px;
-
-            padding: 11px 12px;
-            border-radius: 7px;
-
+            gap: 1rem;
+            padding: 1.1rem 1.2rem;
+            border-radius: .7rem;
+            color: var(--checkout-text);
+            font-size: 1.4rem;
             text-decoration: none;
-            color: #443;
-            font-size: 14px;
+            transition: .2s ease;
         }
 
         .user-dropdown a:hover {
@@ -1479,41 +920,160 @@ if (
             background: #fff0ef;
         }
 
+        /* =========================================================
+           4. MOBILE MENU
+        ========================================================= */
+
+        #menu-btn {
+            display: none;
+            color: var(--checkout-main);
+            font-size: 2.5rem;
+            cursor: pointer;
+        }
+
+        /* =========================================================
+           5. CHECKOUT HERO
+        ========================================================= */
+
+        .checkout-hero {
+            padding: 12rem 7% 4rem;
+            background: var(--checkout-background);
+            text-align: center;
+        }
+
+        .checkout-label {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: .7rem;
+            margin-bottom: 1.3rem;
+            padding: .7rem 1.6rem;
+            border-radius: 5rem;
+            background: #f4efe7;
+            color: var(--checkout-main);
+            font-size: 1.3rem;
+            font-weight: 600;
+        }
+
+        .checkout-hero h1 {
+            margin-bottom: .8rem;
+            color: var(--checkout-heading);
+            font-size: 3.5rem;
+            line-height: 1.3;
+        }
+
+        .checkout-hero h1 span {
+            color: var(--checkout-main);
+        }
+
+        .checkout-hero p {
+            max-width: 70rem;
+            margin: 0 auto;
+            color: var(--checkout-muted);
+            font-size: 1.5rem;
+            line-height: 1.7;
+        }
+
+        /* =========================================================
+           6. CHECKOUT STEPS
+        ========================================================= */
+
+        .checkout-steps {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            max-width: 70rem;
+            margin: 0 auto 3rem;
+            padding: 0 1.5rem;
+        }
+
+        .step {
+            display: flex;
+            align-items: center;
+            gap: .8rem;
+            color: #999;
+            font-size: 1.2rem;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+
+        .step.active {
+            color: var(--checkout-main);
+        }
+
+        .step-number {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 3.5rem;
+            height: 3.5rem;
+            flex-shrink: 0;
+            border: .1rem solid #ddd;
+            border-radius: 50%;
+            background: #fff;
+            color: #777;
+            font-weight: 600;
+        }
+
+        .step.active .step-number {
+            border-color: var(--checkout-main);
+            background: var(--checkout-main);
+            color: #fff;
+        }
+
+        .step-line {
+            width: 7rem;
+            height: .1rem;
+            flex-shrink: 1;
+            margin: 0 1rem;
+            background: #ddd;
+        }
+
+        /* =========================================================
+           7. CHECKOUT SECTION
+        ========================================================= */
+
         .checkout-section {
             padding: 1rem 7% 7rem;
-            background: #faf9f5;
+            background: var(--checkout-background);
         }
 
         .checkout-container {
+            display: grid;
+            grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr);
+            align-items: start;
+            gap: 2.5rem;
+            width: 100%;
             max-width: 120rem;
             margin: 0 auto;
-            display: grid;
-            grid-template-columns:
-                minmax(0, 1.5fr) minmax(32rem, .8fr);
-            gap: 2.5rem;
-            align-items: start;
         }
 
+        /* =========================================================
+           8. CHECKOUT CARD
+        ========================================================= */
+
         .checkout-card {
-            background: #fff;
-            border: .1rem solid #e8e3dc;
-            border-radius: 1.8rem;
+            min-width: 0;
             padding: 2.5rem;
-            box-shadow:
-                0 1.5rem 3rem rgba(68, 51, 51, .06);
+            border: .1rem solid var(--checkout-border);
+            border-radius: var(--checkout-radius);
+            background: #fff;
+            box-shadow: var(--checkout-shadow);
         }
 
         .checkout-card h2 {
-            font-size: 2rem;
-            color: #2d211b;
-            margin-bottom: 2rem;
             display: flex;
             align-items: center;
             gap: .9rem;
+            margin-bottom: 2rem;
+            color: var(--checkout-heading);
+            font-size: 2rem;
+            line-height: 1.4;
         }
 
         .checkout-card h2 i {
-            color: var(--main-color);
+            flex-shrink: 0;
+            color: var(--checkout-main);
         }
 
         .card-header {
@@ -1527,76 +1087,245 @@ if (
         }
 
         .card-header h2 {
+            min-width: 0;
             margin: 0;
         }
 
         .item-badge {
-            background: #f4efe7;
-            color: var(--main-color);
+            flex-shrink: 0;
             padding: .6rem 1.2rem;
             border-radius: 5rem;
+            background: #f4efe7;
+            color: var(--checkout-main);
             font-size: 1.1rem;
             font-weight: 600;
+            white-space: nowrap;
         }
 
-        .form-group {
-            margin-bottom: 1.7rem;
-        }
-
-        .form-group label {
-            display: block;
-            font-size: 1.25rem;
-            color: #443;
-            font-weight: 600;
-            margin-bottom: .7rem;
-        }
-
-        .form-group label i {
-            color: var(--main-color);
-            margin-right: .4rem;
-        }
-
-        .form-group input,
-        .form-group textarea {
-            width: 100%;
-            border: .1rem solid #ddd;
-            border-radius: 1rem;
-            padding: 1.2rem 1.4rem;
-            font-family: inherit;
-            font-size: 1.25rem;
-            color: #443;
-            background: #fff;
-            outline: none;
-        }
-
-        .form-group input:focus,
-        .form-group textarea:focus {
-            border-color: var(--main-color);
-        }
-
-        .form-group textarea {
-            min-height: 11rem;
-            resize: vertical;
-        }
-
-        .form-row {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 1.5rem;
-        }
+        /* =========================================================
+           9. ERROR MESSAGE
+        ========================================================= */
 
         .checkout-error {
             display: flex;
             align-items: flex-start;
             gap: .8rem;
-            background: #fff0f0;
-            border: .1rem solid #e4b2b2;
-            color: #a94442;
-            border-radius: 1rem;
-            padding: 1.3rem 1.5rem;
-            font-size: 1.2rem;
             margin-bottom: 2rem;
+            padding: 1.3rem 1.5rem;
+            border: .1rem solid #e4b2b2;
+            border-radius: 1rem;
+            background: #fff0f0;
+            color: #a94442;
+            font-size: 1.2rem;
+            line-height: 1.6;
         }
+
+        .checkout-error i {
+            flex-shrink: 0;
+            margin-top: .2rem;
+        }
+
+        /* =========================================================
+           10. FORM
+        ========================================================= */
+
+        .form-group {
+            min-width: 0;
+            margin-bottom: 1.7rem;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: .7rem;
+            color: var(--checkout-text);
+            font-size: 1.25rem;
+            font-weight: 600;
+        }
+
+        .form-group label i {
+            margin-right: .4rem;
+            color: var(--checkout-main);
+        }
+
+        .form-group input,
+        .form-group textarea {
+            display: block;
+            width: 100%;
+            min-width: 0;
+            padding: 1.2rem 1.4rem;
+            border: .1rem solid #ddd;
+            border-radius: 1rem;
+            outline: none;
+            background: #fff;
+            color: var(--checkout-text);
+            font-size: 1.25rem;
+            transition: .2s ease;
+        }
+
+        .form-group input {
+            min-height: 4.8rem;
+        }
+
+        .form-group textarea {
+            min-height: 11rem;
+            resize: vertical;
+            line-height: 1.6;
+        }
+
+        .form-group input:focus,
+        .form-group textarea:focus {
+            border-color: var(--checkout-main);
+            box-shadow: 0 0 0 .2rem rgba(68, 51, 51, .07);
+        }
+
+        .form-group input::placeholder,
+        .form-group textarea::placeholder {
+            color: #aaa;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.5rem;
+        }
+
+        /* =========================================================
+           11. ORDER TYPE
+        ========================================================= */
+
+        .order-type-title {
+            display: flex;
+            align-items: center;
+            gap: .8rem;
+            margin: 1.5rem 0 1rem;
+            color: var(--checkout-heading);
+            font-size: 1.45rem;
+            font-weight: 600;
+        }
+
+        .order-type-title i {
+            color: var(--checkout-green);
+        }
+
+        .order-type-options {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.2rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .order-type-option {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 1.1rem;
+            min-width: 0;
+            padding: 1.5rem;
+            border: .2rem solid #e8e2d8;
+            border-radius: 1.5rem;
+            background: #faf9f5;
+            cursor: pointer;
+            transition: .2s ease;
+        }
+
+        .order-type-option:hover,
+        .order-type-option.selected {
+            border-color: var(--checkout-green);
+            background: #f5f8f1;
+        }
+
+        .order-type-option input {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .order-type-icon {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 4.5rem;
+            height: 4.5rem;
+            flex-shrink: 0;
+            border: .15rem solid #ddd;
+            border-radius: 50%;
+            background: #fff;
+            font-size: 1.8rem;
+            transition: .2s ease;
+        }
+
+        .order-type-option.selected .order-type-icon {
+            border-color: var(--checkout-green);
+            background: var(--checkout-green);
+            color: #fff;
+        }
+
+        .order-type-text {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            gap: .3rem;
+            min-width: 0;
+        }
+
+        .order-type-text strong {
+            color: var(--checkout-heading);
+            font-size: 1.35rem;
+        }
+
+        .order-type-text small {
+            color: #888;
+            font-size: 1.05rem;
+            line-height: 1.5;
+        }
+
+        .order-type-option b {
+            flex-shrink: 0;
+            color: var(--checkout-green);
+            font-size: 1.1rem;
+            white-space: nowrap;
+        }
+
+        .pickup-info {
+            display: flex;
+            align-items: center;
+            gap: 1.2rem;
+            margin-bottom: 1.5rem;
+            padding: 1.4rem;
+            border: .15rem solid #dce8d5;
+            border-radius: 1.2rem;
+            background: #f4f7ef;
+        }
+
+        .pickup-info>i {
+            flex-shrink: 0;
+            color: var(--checkout-green);
+            font-size: 2rem;
+        }
+
+        .pickup-info div {
+            display: flex;
+            flex-direction: column;
+            gap: .25rem;
+            min-width: 0;
+        }
+
+        .pickup-info strong {
+            color: var(--checkout-heading);
+            font-size: 1.3rem;
+        }
+
+        .pickup-info span {
+            color: #777;
+            font-size: 1.1rem;
+            line-height: 1.6;
+        }
+
+        /* =========================================================
+           12. PAYMENT METHOD
+        ========================================================= */
 
         .payment-title {
             margin-top: 3rem !important;
@@ -1605,7 +1334,7 @@ if (
 
         .payment-options {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 1rem;
         }
 
@@ -1613,6 +1342,7 @@ if (
             display: flex;
             align-items: center;
             gap: 1rem;
+            min-width: 0;
             padding: 1.4rem;
             border: .1rem solid #ddd;
             border-radius: 1.2rem;
@@ -1622,27 +1352,41 @@ if (
         }
 
         .payment-option:hover {
-            border-color: var(--main-color);
+            border-color: var(--checkout-main);
             background: #fdfaf6;
         }
 
+        .payment-option:has(input:checked) {
+            border-color: var(--checkout-main);
+            background: #f8f5ef;
+        }
+
         .payment-option input {
-            accent-color: var(--main-color);
             width: 1.7rem;
             height: 1.7rem;
+            flex-shrink: 0;
+            accent-color: var(--checkout-main);
+            cursor: pointer;
         }
 
         .payment-option i {
             width: 2.5rem;
-            text-align: center;
-            color: var(--main-color);
+            flex-shrink: 0;
+            color: var(--checkout-main);
             font-size: 1.7rem;
+            text-align: center;
         }
 
         .payment-option span {
+            min-width: 0;
+            color: var(--checkout-text);
             font-size: 1.2rem;
-            color: #443;
+            line-height: 1.5;
         }
+
+        /* =========================================================
+           13. ORDER LIST
+        ========================================================= */
 
         .order-list {
             margin-bottom: 1rem;
@@ -1652,21 +1396,27 @@ if (
             display: flex;
             align-items: center;
             gap: 1.3rem;
+            min-width: 0;
             padding: 1.4rem 0;
             border-bottom: .1rem solid #eee;
+        }
+
+        .order-item:last-child {
+            border-bottom: none;
         }
 
         .order-item-image {
             position: relative;
             width: 7rem;
             height: 7rem;
-            border-radius: 1.2rem;
-            overflow: hidden;
-            background: #f5f1ea;
             flex-shrink: 0;
+            overflow: hidden;
+            border-radius: 1.2rem;
+            background: #f5f1ea;
         }
 
         .order-item-image img {
+            display: block;
             width: 100%;
             height: 100%;
             object-fit: cover;
@@ -1676,14 +1426,15 @@ if (
             position: absolute;
             right: .4rem;
             bottom: .4rem;
-            min-width: 2rem;
-            height: 2rem;
             display: flex;
             align-items: center;
             justify-content: center;
-            background: var(--main-color);
-            color: #fff;
+            min-width: 2rem;
+            height: 2rem;
+            padding: 0 .4rem;
             border-radius: .5rem;
+            background: var(--checkout-main);
+            color: #fff;
             font-size: 1rem;
             font-weight: 600;
         }
@@ -1695,34 +1446,40 @@ if (
 
         .order-item-category {
             display: inline-block;
-            font-size: 1rem;
-            color: var(--main-color);
-            background: #f4efe7;
-            border-radius: 5rem;
-            padding: .3rem .8rem;
             margin-bottom: .4rem;
+            padding: .3rem .8rem;
+            border-radius: 5rem;
+            background: #f4efe7;
+            color: var(--checkout-main);
+            font-size: 1rem;
         }
 
         .order-item-info h3 {
-            font-size: 1.35rem;
-            color: #2d211b;
-            margin-bottom: .3rem;
-            white-space: nowrap;
             overflow: hidden;
+            margin-bottom: .3rem;
+            color: var(--checkout-heading);
+            font-size: 1.35rem;
             text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         .order-item-info p {
-            font-size: 1.1rem;
             color: #999;
+            font-size: 1.1rem;
         }
 
         .order-item-price {
+            flex-shrink: 0;
+            color: var(--checkout-main);
             font-size: 1.25rem;
             font-weight: 700;
-            color: var(--main-color);
+            text-align: right;
             white-space: nowrap;
         }
+
+        /* =========================================================
+           14. ORDER SUMMARY
+        ========================================================= */
 
         .summary {
             margin-top: 1rem;
@@ -1732,118 +1489,190 @@ if (
 
         .summary-row {
             display: flex;
-            justify-content: space-between;
             align-items: center;
+            justify-content: space-between;
             gap: 1rem;
-            font-size: 1.25rem;
-            color: #777;
             padding: .8rem 0;
+            color: #777;
+            font-size: 1.25rem;
+        }
+
+        .summary-row span {
+            min-width: 0;
+            line-height: 1.5;
         }
 
         .summary-row strong {
-            color: #443;
+            flex-shrink: 0;
+            color: var(--checkout-text);
+            font-weight: 600;
+            text-align: right;
         }
 
         .summary-row i {
             margin-right: .4rem;
-            color: var(--main-color);
+            color: var(--checkout-main);
         }
 
         .free-shipping {
-            color: #527853 !important;
+            color: var(--checkout-green) !important;
         }
+
+        .summary-total {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            margin-top: 1rem;
+            padding: 1.5rem 0 0;
+            border-top: .1rem solid #ddd;
+        }
+
+        .summary-total span {
+            color: var(--checkout-text);
+            font-size: 1.35rem;
+            font-weight: 600;
+        }
+
+        .summary-total strong {
+            color: var(--checkout-main);
+            font-size: 2rem;
+            text-align: right;
+            overflow-wrap: anywhere;
+        }
+
+        /* =========================================================
+           15. PROMO CHECKOUT
+        ========================================================= */
 
         .promo-checkout {
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 1rem;
-            background: #f4f8f2;
+            margin-top: 1rem;
+            padding: 1.2rem 1.4rem;
             border: .1rem solid #dbe8d5;
             border-radius: 1rem;
-            padding: 1.2rem 1.4rem;
-            margin-top: 1rem;
+            background: #f4f8f2;
         }
 
         .promo-checkout-left {
             display: flex;
             align-items: center;
             gap: 1rem;
+            min-width: 0;
         }
 
         .promo-checkout-icon {
-            width: 3.6rem;
-            height: 3.6rem;
             display: flex;
             align-items: center;
             justify-content: center;
-            background: #527853;
-            color: #fff;
-            border-radius: 50%;
+            width: 3.6rem;
+            height: 3.6rem;
             flex-shrink: 0;
+            border-radius: 50%;
+            background: var(--checkout-green);
+            color: #fff;
+        }
+
+        .promo-checkout-text {
+            min-width: 0;
         }
 
         .promo-checkout-text strong {
             display: block;
-            color: #527853;
+            color: var(--checkout-green);
             font-size: 1.15rem;
         }
 
         .promo-checkout-text span {
             display: block;
+            margin-top: .2rem;
             color: #777;
             font-size: 1rem;
-            margin-top: .2rem;
+            line-height: 1.5;
         }
 
         .promo-checkout-code {
+            flex-shrink: 0;
+            padding: .5rem .8rem;
+            border: .1rem solid #ddd;
+            border-radius: .6rem;
+            background: #fff;
+            color: var(--checkout-main);
             font-size: 1rem;
             font-weight: 700;
-            color: var(--main-color);
-            background: #fff;
-            border: .1rem solid #ddd;
-            padding: .5rem .8rem;
-            border-radius: .6rem;
             white-space: nowrap;
         }
 
-        .summary-total {
-            margin-top: 1rem;
-            padding: 1.5rem 0 0;
-            border-top: .1rem solid #ddd;
+        /* =========================================================
+           16. SHIPPING INFO
+        ========================================================= */
+
+        .free-box {
             display: flex;
-            justify-content: space-between;
             align-items: center;
+            gap: 1rem;
+            margin-top: 1.5rem;
+            padding: 1.2rem;
+            border: .1rem solid #dbe8d5;
+            border-radius: 1rem;
+            background: #f4f8f2;
         }
 
-        .summary-total span {
-            font-size: 1.35rem;
-            font-weight: 600;
-            color: #443;
+        .free-box>i {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 3.5rem;
+            height: 3.5rem;
+            flex-shrink: 0;
+            border-radius: 50%;
+            background: var(--checkout-green);
+            color: #fff;
         }
 
-        .summary-total strong {
-            font-size: 2rem;
-            color: var(--main-color);
+        .free-box div {
+            min-width: 0;
         }
+
+        .free-box strong {
+            display: block;
+            color: var(--checkout-green);
+            font-size: 1.2rem;
+            line-height: 1.5;
+        }
+
+        .free-box span {
+            display: block;
+            margin-top: .2rem;
+            color: #777;
+            font-size: 1.05rem;
+            line-height: 1.5;
+        }
+
+        /* =========================================================
+           17. CHECKOUT BUTTONS
+        ========================================================= */
 
         .btn-checkout {
-            width: 100%;
-            border: none;
-            background: var(--main-color);
-            color: #fff;
-            cursor: pointer;
-            font-family: inherit;
-            font-size: 1.3rem;
-            font-weight: 600;
-            padding: 1.4rem 2rem;
-            border-radius: 1rem;
-            transition: .2s ease;
-            margin-top: 2rem;
             display: flex;
             align-items: center;
             justify-content: center;
             gap: .8rem;
+            width: 100%;
+            min-height: 5rem;
+            margin-top: 2rem;
+            padding: 1.4rem 2rem;
+            border: none;
+            border-radius: 1rem;
+            background: var(--checkout-main);
+            color: #fff;
+            font-size: 1.3rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: .2s ease;
         }
 
         .btn-checkout:hover {
@@ -1857,106 +1686,144 @@ if (
             justify-content: center;
             gap: .7rem;
             width: 100%;
+            min-height: 4.7rem;
+            margin-top: 1rem;
+            padding: 1.2rem 2rem;
             border: .1rem solid #ddd;
+            border-radius: 1rem;
             background: #fff;
-            color: #443;
-            text-decoration: none;
+            color: var(--checkout-text);
             font-size: 1.2rem;
             font-weight: 500;
-            padding: 1.2rem 2rem;
-            border-radius: 1rem;
-            margin-top: 1rem;
+            text-decoration: none;
+            transition: .2s ease;
         }
 
-        .free-box {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-            background: #f4f8f2;
-            border: .1rem solid #dbe8d5;
-            border-radius: 1rem;
-            padding: 1.2rem;
-            margin-top: 1.5rem;
+        .btn-kembali:hover {
+            border-color: var(--checkout-main);
+            background: #f8f5ef;
         }
 
-        .free-box i {
-            width: 3.5rem;
-            height: 3.5rem;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: #527853;
-            color: #fff;
-        }
-
-        .free-box strong {
-            display: block;
-            color: #527853;
-            font-size: 1.2rem;
-        }
-
-        .free-box span {
-            color: #777;
-            font-size: 1.05rem;
-        }
+        /* =========================================================
+           18. SECURITY INFO
+        ========================================================= */
 
         .security-info {
             margin-top: 2rem;
             padding: 1.5rem;
+            border: .1rem solid #eadfce;
             border-radius: 1.2rem;
             background: #f8f4ed;
-            border: .1rem solid #eadfce;
         }
 
         .security-info h3 {
             display: flex;
             align-items: center;
             gap: .7rem;
-            font-size: 1.35rem;
-            color: #443;
             margin-bottom: .8rem;
+            color: var(--checkout-text);
+            font-size: 1.35rem;
         }
 
         .security-info h3 i {
-            color: #527853;
+            color: var(--checkout-green);
         }
 
         .security-info p {
-            font-size: 1.15rem;
             color: #777;
+            font-size: 1.15rem;
             line-height: 1.7;
         }
 
-        #menu-btn {
-            display: none;
-            font-size: 2.5rem;
-            color: var(--main-color);
-            cursor: pointer;
+        /* =========================================================
+           19. FOOTER
+        ========================================================= */
+
+        .footer .box-container {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 2rem;
         }
 
-        @media (max-width: 991px) {
+        .footer .box {
+            min-width: 0;
+        }
+
+        .footer .box a {
+            overflow-wrap: anywhere;
+        }
+
+        .footer .credit {
+            text-align: center;
+        }
+
+        /* =========================================================
+           20. TABLET BESAR
+        ========================================================= */
+
+        @media (max-width: 1100px) {
+            .checkout-hero {
+                padding-right: 4%;
+                padding-left: 4%;
+            }
+
+            .checkout-section {
+                padding-right: 4%;
+                padding-left: 4%;
+            }
 
             .checkout-container {
-                grid-template-columns: 1fr;
+                grid-template-columns: minmax(0, 1fr);
+                gap: 2rem;
+            }
+
+            .checkout-container>div:last-child {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                gap: 1.5rem;
+            }
+
+            .checkout-container>div:last-child .checkout-card {
+                width: 100%;
+            }
+
+            .checkout-container>div:last-child .security-info {
+                margin-top: 0;
             }
         }
 
+        /* =========================================================
+           21. TABLET
+        ========================================================= */
+
         @media (max-width: 768px) {
+            .header .user-box {
+                gap: .8rem;
+            }
+
+            .user-data {
+                display: none;
+            }
 
             #menu-btn {
                 display: block;
             }
 
+            .header {
+                position: relative;
+            }
+
             .header .navbar {
                 position: absolute;
                 top: 100%;
-                left: 0;
                 right: 0;
-                background: #fff;
-                padding: 1rem;
-                display: none;
+                left: 0;
                 z-index: 1000;
+                display: none;
+                padding: 1rem;
+                border-top: .1rem solid #eee;
+                background: #fff;
+                box-shadow: 0 .8rem 1.5rem rgba(0, 0, 0, .08);
             }
 
             .header .navbar.active {
@@ -1966,46 +1833,113 @@ if (
             .header .navbar a {
                 display: block;
                 padding: 1.2rem;
+                border-radius: .8rem;
+                font-size: 1.4rem;
             }
 
-            .user-data {
-                display: none;
+            .header .navbar a:hover {
+                background: #f7f3ef;
             }
 
-            .form-row,
-            .payment-options {
-                grid-template-columns: 1fr;
+            .checkout-hero {
+                padding: 4rem 3% 3rem;
+            }
+
+            .checkout-hero h1 {
+                font-size: 3rem;
+            }
+
+            .checkout-hero p {
+                font-size: 1.3rem;
+            }
+
+            .checkout-section {
+                padding: 1rem 3% 5rem;
             }
 
             .checkout-card {
                 padding: 2rem;
             }
 
-            .checkout-hero h1 {
-                font-size: 2.8rem;
+            .checkout-container {
+                gap: 1.8rem;
+            }
+
+            .form-row {
+                gap: 1.2rem;
+            }
+
+            .order-type-options {
+                gap: 1rem;
+            }
+
+            .order-type-option {
+                padding: 1.2rem;
+            }
+
+            .payment-options {
+                gap: .8rem;
+            }
+
+            .footer .box-container {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
             }
         }
 
+        /* =========================================================
+           22. MOBILE
+        ========================================================= */
+
         @media (max-width: 550px) {
+            .header .user-box {
+                gap: .7rem;
+            }
+
+            .cart-link {
+                width: 4rem;
+                height: 4rem;
+                font-size: 1.6rem;
+            }
+
+            .user-profile-btn,
+            .user-profile-link {
+                width: 4rem;
+                height: 4rem;
+            }
 
             .checkout-hero {
-                padding: 10rem 5% 3rem;
+                padding: 2rem 2rem 2.5rem;
             }
 
-            .checkout-section {
-                padding: 1rem 5% 5rem;
+            .checkout-label {
+                padding: .6rem 1.2rem;
+                font-size: 1.1rem;
             }
 
-            .checkout-card {
-                padding: 1.5rem;
+            .checkout-hero h1 {
+                font-size: 2.6rem;
+            }
+
+            .checkout-hero p {
+                font-size: 1.2rem;
+                line-height: 1.7;
             }
 
             .checkout-steps {
-                padding: 0 1rem;
+                gap: 0;
+                margin-bottom: 2.5rem;
+                padding: 0 2rem;
             }
 
             .step {
-                font-size: 0;
+                gap: .5rem;
+                font-size: 1rem;
+            }
+
+            .step-number {
+                width: 3rem;
+                height: 3rem;
+                font-size: 1.1rem;
             }
 
             .step-line {
@@ -2014,210 +1948,404 @@ if (
                 margin: 0 .7rem;
             }
 
+            .checkout-section {
+                padding: .5rem 1.5rem 4rem;
+            }
+
+            .checkout-container {
+                gap: 1.5rem;
+            }
+
+            .checkout-card {
+                padding: 1.6rem;
+                border-radius: 1.5rem;
+            }
+
+            .card-header {
+                gap: .7rem;
+                margin-bottom: 1.5rem;
+                padding-bottom: 1.2rem;
+            }
+
+            .checkout-card h2 {
+                gap: .7rem;
+                font-size: 1.65rem;
+            }
+
+            .item-badge {
+                padding: .5rem .9rem;
+                font-size: 1rem;
+            }
+
+            .form-row {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 0;
+            }
+
+            .form-group {
+                margin-bottom: 1.4rem;
+            }
+
+            .form-group label {
+                font-size: 1.2rem;
+            }
+
+            .form-group input,
+            .form-group textarea {
+                padding: 1.1rem 1.2rem;
+                font-size: 1.2rem;
+            }
+
+            .order-type-title {
+                font-size: 1.3rem;
+            }
+
+            .order-type-options {
+                grid-template-columns: minmax(0, 1fr);
+                gap: .9rem;
+            }
+
+            .order-type-option {
+                gap: 1rem;
+                padding: 1.2rem;
+            }
+
+            .order-type-icon {
+                width: 4rem;
+                height: 4rem;
+                font-size: 1.6rem;
+            }
+
+            .order-type-text strong {
+                font-size: 1.25rem;
+            }
+
+            .order-type-text small {
+                font-size: 1rem;
+            }
+
+            .order-type-option b {
+                font-size: 1rem;
+            }
+
+            .pickup-info {
+                align-items: flex-start;
+                padding: 1.2rem;
+            }
+
+            .pickup-info strong {
+                font-size: 1.2rem;
+            }
+
+            .pickup-info span {
+                font-size: 1rem;
+            }
+
+            .payment-title {
+                margin-top: 2.3rem !important;
+            }
+
+            .payment-options {
+                grid-template-columns: minmax(0, 1fr);
+                gap: .8rem;
+            }
+
+            .payment-option {
+                padding: 1.2rem;
+            }
+
+            .payment-option span {
+                font-size: 1.15rem;
+            }
+
+            .order-item {
+                gap: 1rem;
+                padding: 1.2rem 0;
+            }
+
+            .order-item-image {
+                width: 6.2rem;
+                height: 6.2rem;
+            }
+
+            .order-item-info h3 {
+                font-size: 1.2rem;
+            }
+
+            .order-item-info p {
+                font-size: 1rem;
+            }
+
+            .order-item-price {
+                font-size: 1.1rem;
+            }
+
+            .summary-row {
+                font-size: 1.15rem;
+            }
+
+            .summary-total span {
+                font-size: 1.2rem;
+            }
+
+            .summary-total strong {
+                font-size: 1.7rem;
+            }
+
             .promo-checkout {
                 align-items: flex-start;
                 flex-direction: column;
+                padding: 1.1rem;
+            }
+
+            .promo-checkout-left {
+                width: 100%;
+            }
+
+            .promo-checkout-code {
+                align-self: flex-start;
+                margin-left: 4.6rem;
+            }
+
+            .free-box {
+                align-items: flex-start;
+                padding: 1.1rem;
+            }
+
+            .free-box strong {
+                font-size: 1.1rem;
+            }
+
+            .free-box span {
+                font-size: 1rem;
+            }
+
+            .btn-checkout {
+                min-height: 4.8rem;
+                padding: 1.2rem;
+                font-size: 1.2rem;
+            }
+
+            .btn-kembali {
+                min-height: 4.5rem;
+                font-size: 1.15rem;
+            }
+
+            .security-info {
+                padding: 1.3rem;
+            }
+
+            .security-info h3 {
+                font-size: 1.2rem;
+            }
+
+            .security-info p {
+                font-size: 1.05rem;
+            }
+
+            .footer .box-container {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 1.5rem;
             }
         }
 
-        /* =====================================================
-           TAKE AWAY / DELIVERY
-        ===================================================== */
-        .order-type-title {
-            display: flex;
-            align-items: center;
-            gap: .8rem;
-            font-size: 1.45rem;
-            font-weight: 600;
-            margin: 1.5rem 0 1rem;
+        /* =========================================================
+           23. MOBILE KECIL
+        ========================================================= */
+
+        @media (max-width: 380px) {
+            .checkout-hero {
+                padding-right: 1.5rem;
+                padding-left: 1.5rem;
+            }
+
+            .checkout-hero h1 {
+                font-size: 2.3rem;
+            }
+
+            .checkout-steps {
+                padding-right: 1rem;
+                padding-left: 1rem;
+            }
+
+            .step {
+                gap: .4rem;
+                font-size: .9rem;
+            }
+
+            .step-number {
+                width: 2.7rem;
+                height: 2.7rem;
+            }
+
+            .step-line {
+                margin: 0 .5rem;
+            }
+
+            .checkout-section {
+                padding-right: 1rem;
+                padding-left: 1rem;
+            }
+
+            .checkout-card {
+                padding: 1.3rem;
+            }
+
+            .checkout-card h2 {
+                font-size: 1.45rem;
+            }
+
+            .card-header {
+                align-items: flex-start;
+            }
+
+            .item-badge {
+                font-size: .9rem;
+            }
+
+            .order-type-option {
+                gap: .8rem;
+                padding: 1rem;
+            }
+
+            .order-type-icon {
+                width: 3.6rem;
+                height: 3.6rem;
+                font-size: 1.4rem;
+            }
+
+            .order-type-text strong {
+                font-size: 1.15rem;
+            }
+
+            .order-type-text small {
+                font-size: .9rem;
+            }
+
+            .order-item-image {
+                width: 5.5rem;
+                height: 5.5rem;
+            }
+
+            .order-item {
+                gap: .8rem;
+            }
+
+            .order-item-price {
+                font-size: 1rem;
+            }
+
+            .summary-total {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .summary-total strong {
+                font-size: 1.8rem;
+            }
+
+            .promo-checkout-code {
+                margin-left: 0;
+            }
         }
 
-        .order-type-title i {
-            color: var(--green);
-        }
+        /* =========================================================
+           24. EXTRA SMALL DEVICE
+        ========================================================= */
 
-        .order-type-options {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 1.2rem;
-            margin-bottom: 1.5rem;
-        }
+        @media (max-width: 320px) {
+            .header .user-box {
+                gap: .5rem;
+            }
 
-        .order-type-option {
-            position: relative;
-            display: flex;
-            align-items: center;
-            gap: 1.1rem;
-            padding: 1.5rem;
-            background: #faf9f5;
-            border: .2rem solid #e8e2d8;
-            border-radius: 1.5rem;
-            cursor: pointer;
-            transition: .2s;
-        }
+            .cart-link {
+                width: 3.6rem;
+                height: 3.6rem;
+            }
 
-        .order-type-option:hover,
-        .order-type-option.selected {
-            border-color: var(--green);
-            background: #f5f8f1;
-        }
+            .user-profile-btn,
+            .user-profile-link {
+                width: 3.6rem;
+                height: 3.6rem;
+            }
 
-        .order-type-option input {
-            position: absolute;
-            opacity: 0;
-            pointer-events: none;
-        }
+            #menu-btn {
+                font-size: 2.2rem;
+            }
 
-        .order-type-icon {
-            width: 4.5rem;
-            height: 4.5rem;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: #fff;
-            border: .15rem solid #ddd;
-            font-size: 1.8rem;
-        }
+            .checkout-label {
+                font-size: 1rem;
+            }
 
-        .order-type-option.selected .order-type-icon {
-            background: var(--green);
-            color: #fff;
-            border-color: var(--green);
-        }
+            .checkout-hero h1 {
+                font-size: 2.1rem;
+            }
 
-        .order-type-text {
-            display: flex;
-            flex-direction: column;
-            gap: .3rem;
-            flex: 1;
-        }
+            .step {
+                font-size: .8rem;
+            }
 
-        .order-type-text strong {
-            font-size: 1.45rem;
-        }
+            .step-number {
+                width: 2.4rem;
+                height: 2.4rem;
+            }
 
-        .order-type-text small {
-            font-size: 1.1rem;
-            color: #888;
-        }
+            .checkout-card {
+                padding: 1.1rem;
+            }
 
-        .order-type-option b {
-            font-size: 1.15rem;
-            color: var(--green);
-            white-space: nowrap;
-        }
+            .card-header h2 {
+                font-size: 1.3rem;
+            }
 
-        .pickup-info {
-            display: flex;
-            align-items: center;
-            gap: 1.2rem;
-            padding: 1.4rem;
-            margin-bottom: 1.5rem;
-            background: #f4f7ef;
-            border: .15rem solid #dce8d5;
-            border-radius: 1.2rem;
-        }
+            .order-item-price {
+                font-size: .9rem;
+            }
 
-        .pickup-info>i {
-            font-size: 2rem;
-            color: var(--green);
-        }
-
-        .pickup-info div {
-            display: flex;
-            flex-direction: column;
-            gap: .25rem;
-        }
-
-        .pickup-info strong {
-            font-size: 1.3rem;
-        }
-
-        .pickup-info span {
-            font-size: 1.1rem;
-            color: #777;
-        }
-
-        .delivery-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: .5rem;
-            padding: .7rem 1rem;
-            border-radius: 1rem;
-            background: #eef4f8;
-            color: var(--blue);
-            font-size: 1.1rem;
-            font-weight: 600;
-        }
-
-        @media (max-width:700px) {
-            .order-type-options {
-                grid-template-columns: 1fr;
+            .payment-option {
+                gap: .7rem;
+                padding: 1rem;
             }
         }
     </style>
-
 </head>
 
 <body>
 
+    <!-- ======================================================
+         HEADER
+    ======================================================= -->
+
     <header class="header">
 
-        <a
-            href="index.php"
-            class="logo">
-
+        <a href="index.php" class="logo">
             <span class="toku-logo-text">
                 TOKU <span>COFFEE</span>
             </span>
-
         </a>
 
         <nav class="navbar">
-
-            <a href="index.php">
-                Beranda
-            </a>
-
-            <a href="index.php#menu">
-                Menu
-            </a>
-
-            <a href="index.php#about">
-                Tentang
-            </a>
-
-            <a href="index.php#footer">
-                Kontak
-            </a>
-
+            <a href="index.php">Beranda</a>
+            <a href="index.php#menu">Menu</a>
+            <a href="index.php#about">Tentang</a>
+            <a href="index.php#footer">Kontak</a>
         </nav>
 
         <div class="user-box">
 
-            <a
-                href="keranjang.php"
-                class="cart-link"
-                title="Keranjang Saya">
-
+            <a href="keranjang.php" class="cart-link" title="Keranjang Saya">
                 <i class="fas fa-shopping-bag"></i>
 
                 <span
                     class="count"
                     id="cartCount"
                     style="<?= $jumlahKeranjang > 0 ? '' : 'display:none;' ?>">
-
                     <?= $jumlahKeranjang ?>
-
                 </span>
-
             </a>
-
 
             <div class="user-info">
 
-                <!-- AVATAR -->
                 <div class="user-avatar-wrapper">
 
                     <button
@@ -2228,62 +2356,39 @@ if (
                         <img
                             src="https://ui-avatars.com/api/?name=<?= $avatarName ?>&background=443&color=fff"
                             alt="Profil">
-
                     </button>
 
-
-                    <!-- DROPDOWN -->
-                    <div
-                        class="user-dropdown"
-                        id="userDropdown">
+                    <div class="user-dropdown" id="userDropdown">
 
                         <a href="akun-pelanggan.php">
                             <i class="fas fa-user"></i>
                             Akun Saya
                         </a>
 
-                        <a
-                            href="../login/logout.php"
-                            class="logout-link">
-
+                        <a href="../login/logout.php" class="logout-link">
                             <i class="fas fa-sign-out-alt"></i>
                             Logout
-
                         </a>
 
                     </div>
 
                 </div>
 
-
-                <!-- DATA USER -->
                 <div class="user-data">
-
-                    <h4>
-                        <?= e($namaUser) ?>
-                    </h4>
+                    <h4><?= e($namaUser) ?></h4>
 
                     <a href="akun-pelanggan.php">
-
                         <i class="fas fa-user"></i>
-
                         Akun Saya
-
                     </a>
-
                 </div>
 
             </div>
-
         </div>
 
-        <div
-            id="menu-btn"
-            class="fas fa-bars">
-        </div>
+        <div id="menu-btn" class="fas fa-bars"></div>
 
     </header>
-
 
     <!-- ======================================================
          HERO
@@ -2292,98 +2397,65 @@ if (
     <section class="checkout-hero">
 
         <div class="checkout-label">
-
             <i class="fas fa-receipt"></i>
-
             TOKU COFFEE CHECKOUT
-
         </div>
 
         <h1>
-
             Selesaikan
-
-            <span>
-                Pesananmu
-            </span>
-
+            <span>Pesananmu</span>
         </h1>
 
         <p>
-
-            Pilih Take Away atau Delivery, lengkapi data pelanggan, lalu pilih metode pembayaran.
-
+            Pilih Take Away atau Delivery, lengkapi data pelanggan,
+            lalu pilih metode pembayaran.
         </p>
 
     </section>
 
-
     <!-- ======================================================
-         STEP
+         CHECKOUT STEPS
     ======================================================= -->
 
     <div class="checkout-steps">
 
         <div class="step active">
-
             <div class="step-number">
-
                 <i class="fas fa-shopping-bag"></i>
-
             </div>
-
-            <span>
-                Keranjang
-            </span>
-
+            <span>Keranjang</span>
         </div>
 
         <div class="step-line"></div>
 
         <div class="step active">
-
             <div class="step-number">
-
                 <i class="fas fa-location-dot"></i>
-
             </div>
-
-            <span>
-                Checkout
-            </span>
-
+            <span>Checkout</span>
         </div>
 
         <div class="step-line"></div>
 
         <div class="step">
-
             <div class="step-number">
-
                 <i class="fas fa-check"></i>
-
             </div>
-
-            <span>
-                Selesai
-            </span>
-
+            <span>Selesai</span>
         </div>
 
     </div>
 
-
     <!-- ======================================================
-         CHECKOUT
+         CHECKOUT SECTION
     ======================================================= -->
 
     <section class="checkout-section">
 
         <div class="checkout-container">
 
-
             <!-- ==================================================
-                 FORM
+                 FORM CHECKOUT
             =================================================== -->
 
             <div class="checkout-card">
@@ -2391,11 +2463,8 @@ if (
                 <div class="card-header">
 
                     <h2>
-
                         <i class="fas fa-bag-shopping"></i>
-
                         Tipe Pesanan & Data Pelanggan
-
                     </h2>
 
                     <span class="item-badge">
@@ -2405,19 +2474,21 @@ if (
                 </div>
 
                 <?php if ($errorCheckout !== ''): ?>
-
                     <div class="checkout-error">
                         <i class="fas fa-circle-exclamation"></i>
                         <span><?= e($errorCheckout) ?></span>
                     </div>
-
                 <?php endif; ?>
 
-                <form method="POST" action="checkout.php" onsubmit="return konfirmasiPesanan();">
+                <form
+                    method="POST"
+                    action="checkout.php"
+                    onsubmit="return konfirmasiPesanan();">
 
                     <input type="hidden" name="action" value="buat_pesanan">
 
                     <!-- TIPE PESANAN -->
+
                     <div class="order-type-title">
                         <i class="fas fa-store"></i>
                         Pilih Cara Menerima Pesanan
@@ -2426,65 +2497,161 @@ if (
                     <div class="order-type-options">
 
                         <label class="order-type-option <?= $orderTypeCheckout === 'Take Away' ? 'selected' : '' ?>">
-                            <input type="radio" name="tipe_pesanan" value="Take Away" <?= $orderTypeCheckout === 'Take Away' ? 'checked' : '' ?> required onchange="toggleOrderType()">
-                            <span class="order-type-icon"><i class="fas fa-bag-shopping"></i></span>
+
+                            <input
+                                type="radio"
+                                name="tipe_pesanan"
+                                value="Take Away"
+                                <?= $orderTypeCheckout === 'Take Away' ? 'checked' : '' ?>
+                                required
+                                onchange="toggleOrderType()">
+
+                            <span class="order-type-icon">
+                                <i class="fas fa-bag-shopping"></i>
+                            </span>
+
                             <span class="order-type-text">
                                 <strong>Take Away</strong>
                                 <small>Ambil langsung di Toku Coffee</small>
                             </span>
+
                             <b>Gratis</b>
+
                         </label>
 
                         <label class="order-type-option <?= $orderTypeCheckout === 'Delivery' ? 'selected' : '' ?>">
-                            <input type="radio" name="tipe_pesanan" value="Delivery" <?= $orderTypeCheckout === 'Delivery' ? 'checked' : '' ?> onchange="toggleOrderType()">
-                            <span class="order-type-icon"><i class="fas fa-truck-fast"></i></span>
+
+                            <input
+                                type="radio"
+                                name="tipe_pesanan"
+                                value="Delivery"
+                                <?= $orderTypeCheckout === 'Delivery' ? 'checked' : '' ?>
+                                onchange="toggleOrderType()">
+
+                            <span class="order-type-icon">
+                                <i class="fas fa-truck-fast"></i>
+                            </span>
+
                             <span class="order-type-text">
                                 <strong>Delivery</strong>
                                 <small>Pesanan diantar ke alamat</small>
                             </span>
+
                             <b><?= rupiah(10000) ?></b>
+
                         </label>
 
                     </div>
 
                     <!-- TAKE AWAY INFO -->
-                    <div id="takeAwayInfo" class="pickup-info" style="<?= $orderTypeCheckout === 'Take Away' ? '' : 'display:none;' ?>">
+
+                    <div
+                        id="takeAwayInfo"
+                        class="pickup-info"
+                        style="<?= $orderTypeCheckout === 'Take Away' ? '' : 'display:none;' ?>">
+
                         <i class="fas fa-store"></i>
+
                         <div>
                             <strong>Pengambilan di Toku Coffee</strong>
-                            <span>Pesanan akan disiapkan untuk diambil langsung di outlet.</span>
+                            <span>
+                                Pesanan akan disiapkan untuk diambil langsung di outlet.
+                            </span>
                         </div>
+
                     </div>
 
                     <!-- NAMA -->
+
                     <div class="form-group">
-                        <label><i class="fas fa-user"></i> Nama Pelanggan</label>
-                        <input type="text" name="nama" value="<?= e($namaCheckout) ?>" placeholder="Masukkan nama pelanggan" required>
+
+                        <label>
+                            <i class="fas fa-user"></i>
+                            Nama Pelanggan
+                        </label>
+
+                        <input
+                            type="text"
+                            name="nama"
+                            value="<?= e($namaCheckout) ?>"
+                            placeholder="Masukkan nama pelanggan"
+                            required>
+
                     </div>
 
-                    <!-- EMAIL + TELEPON -->
+                    <!-- EMAIL DAN TELEPON -->
+
                     <div class="form-row">
+
                         <div class="form-group">
-                            <label><i class="fas fa-envelope"></i> Email</label>
-                            <input type="email" name="email" value="<?= e($emailCheckout) ?>" placeholder="contoh@email.com">
+
+                            <label>
+                                <i class="fas fa-envelope"></i>
+                                Email
+                            </label>
+
+                            <input
+                                type="email"
+                                name="email"
+                                value="<?= e($emailCheckout) ?>"
+                                placeholder="contoh@email.com">
+
                         </div>
+
                         <div class="form-group">
-                            <label><i class="fas fa-phone"></i> Nomor Telepon</label>
-                            <input type="text" name="telepon" value="<?= e($teleponCheckout) ?>" placeholder="08xxxxxxxxxx" required>
+
+                            <label>
+                                <i class="fas fa-phone"></i>
+                                Nomor Telepon
+                            </label>
+
+                            <input
+                                type="text"
+                                name="telepon"
+                                value="<?= e($teleponCheckout) ?>"
+                                placeholder="08xxxxxxxxxx"
+                                required>
+
                         </div>
+
                     </div>
 
                     <!-- DELIVERY DATA -->
-                    <div id="deliveryFields" style="<?= $orderTypeCheckout === 'Take Away' ? 'display:none;' : '' ?>">
+
+                    <div
+                        id="deliveryFields"
+                        style="<?= $orderTypeCheckout === 'Take Away' ? 'display:none;' : '' ?>">
 
                         <div class="form-group">
-                            <label><i class="fas fa-city"></i> Kota</label>
-                            <input id="kota" type="text" name="kota" value="<?= e($kotaCheckout) ?>" placeholder="Contoh: Jayapura" <?= $orderTypeCheckout === 'Delivery' ? 'required' : '' ?>>
+
+                            <label>
+                                <i class="fas fa-city"></i>
+                                Kota
+                            </label>
+
+                            <input
+                                id="kota"
+                                type="text"
+                                name="kota"
+                                value="<?= e($kotaCheckout) ?>"
+                                placeholder="Contoh: Jayapura"
+                                <?= $orderTypeCheckout === 'Delivery' ? 'required' : '' ?>>
+
                         </div>
 
                         <div class="form-group">
-                            <label><i class="fas fa-map-location-dot"></i> Alamat Lengkap</label>
-                            <textarea id="alamat" name="alamat" placeholder="Masukkan alamat lengkap pengiriman..." <?= $orderTypeCheckout === 'Delivery' ? 'required' : '' ?>><?= e($alamatCheckout) ?></textarea>
+
+                            <label>
+                                <i class="fas fa-map-location-dot"></i>
+                                Alamat Lengkap
+                            </label>
+
+                            <textarea
+                                id="alamat"
+                                name="alamat"
+                                placeholder="Masukkan alamat lengkap pengiriman..."
+                                <?= $orderTypeCheckout === 'Delivery' ? 'required' : '' ?>><?= e($alamatCheckout) ?></textarea>
+
                         </div>
 
                     </div>
@@ -2492,18 +2659,11 @@ if (
                     <!-- METODE PEMBAYARAN -->
 
                     <h2 class="payment-title">
-
                         <i class="fas fa-credit-card"></i>
-
                         Metode Pembayaran
-
                     </h2>
 
-
                     <div class="payment-options">
-
-
-                        <!-- COD -->
 
                         <label class="payment-option">
 
@@ -2511,21 +2671,14 @@ if (
                                 type="radio"
                                 name="metode_pembayaran"
                                 value="COD"
-                                <?= $metodePembayaranCheckout === 'COD'
-                                    ? 'checked'
-                                    : '' ?>
+                                <?= $metodePembayaranCheckout === 'COD' ? 'checked' : '' ?>
                                 required>
 
                             <i class="fas fa-money-bill-wave"></i>
 
-                            <span>
-                                COD / Bayar di Tempat
-                            </span>
+                            <span>COD / Bayar di Tempat</span>
 
                         </label>
-
-
-                        <!-- QRIS -->
 
                         <label class="payment-option">
 
@@ -2533,20 +2686,13 @@ if (
                                 type="radio"
                                 name="metode_pembayaran"
                                 value="QRIS"
-                                <?= $metodePembayaranCheckout === 'QRIS'
-                                    ? 'checked'
-                                    : '' ?>>
+                                <?= $metodePembayaranCheckout === 'QRIS' ? 'checked' : '' ?>>
 
                             <i class="fas fa-qrcode"></i>
 
-                            <span>
-                                QRIS
-                            </span>
+                            <span>QRIS</span>
 
                         </label>
-
-
-                        <!-- TRANSFER BANK -->
 
                         <label class="payment-option">
 
@@ -2554,20 +2700,13 @@ if (
                                 type="radio"
                                 name="metode_pembayaran"
                                 value="Transfer Bank"
-                                <?= $metodePembayaranCheckout === 'Transfer Bank'
-                                    ? 'checked'
-                                    : '' ?>>
+                                <?= $metodePembayaranCheckout === 'Transfer Bank' ? 'checked' : '' ?>>
 
                             <i class="fas fa-building-columns"></i>
 
-                            <span>
-                                Transfer Bank
-                            </span>
+                            <span>Transfer Bank</span>
 
                         </label>
-
-
-                        <!-- E-WALLET -->
 
                         <label class="payment-option">
 
@@ -2575,40 +2714,28 @@ if (
                                 type="radio"
                                 name="metode_pembayaran"
                                 value="E-Wallet"
-                                <?= $metodePembayaranCheckout === 'E-Wallet'
-                                    ? 'checked'
-                                    : '' ?>>
+                                <?= $metodePembayaranCheckout === 'E-Wallet' ? 'checked' : '' ?>>
 
                             <i class="fas fa-wallet"></i>
 
-                            <span>
-                                E-Wallet
-                            </span>
+                            <span>E-Wallet</span>
 
                         </label>
 
                     </div>
 
+                    <!-- BUTTON CHECKOUT -->
 
-                    <!-- BUTTON -->
-
-                    <button
-                        type="submit"
-                        class="btn-checkout">
+                    <button type="submit" class="btn-checkout">
 
                         <i class="fas fa-check-circle"></i>
-
                         Lanjutkan Pesanan
 
                     </button>
 
-
-                    <a
-                        href="keranjang.php"
-                        class="btn-kembali">
+                    <a href="keranjang.php" class="btn-kembali">
 
                         <i class="fas fa-arrow-left"></i>
-
                         Kembali ke Keranjang
 
                     </a>
@@ -2616,7 +2743,6 @@ if (
                 </form>
 
             </div>
-
 
             <!-- ==================================================
                  RINGKASAN PESANAN
@@ -2629,30 +2755,19 @@ if (
                     <div class="card-header">
 
                         <h2>
-
                             <i class="fas fa-receipt"></i>
-
                             Pesanan Saya
-
                         </h2>
 
                         <span class="item-badge">
-
-                            <?= count($produkCheckout) ?>
-
-                            produk
-
+                            <?= count($produkCheckout) ?> produk
                         </span>
 
                     </div>
 
-
                     <div class="order-list">
 
-                        <?php foreach (
-                            $produkCheckout
-                            as $produk
-                        ): ?>
+                        <?php foreach ($produkCheckout as $produk): ?>
 
                             <div class="order-item">
 
@@ -2664,49 +2779,29 @@ if (
                                         onerror="this.src='../upload/toku-americano.png';">
 
                                     <span class="order-item-qty">
-
                                         <?= (int)$produk['qty'] ?>
-
                                     </span>
 
                                 </div>
-
 
                                 <div class="order-item-info">
 
                                     <span class="order-item-category">
-
                                         <?= e($produk['kategori']) ?>
-
                                     </span>
 
                                     <h3>
-
-                                        <?= e(
-                                            $produk['nama_produk']
-                                        ) ?>
-
+                                        <?= e($produk['nama_produk']) ?>
                                     </h3>
 
                                     <p>
-
-                                        <?= rupiah(
-                                            $produk['harga']
-                                        ) ?>
-
-                                        / item
-
+                                        <?= rupiah($produk['harga']) ?> / item
                                     </p>
 
                                 </div>
 
-
                                 <div class="order-item-price">
-
-                                    <?= rupiah(
-                                        $produk['jumlah']
-                                    ) ?>
-
+                                    <?= rupiah($produk['jumlah']) ?>
                                 </div>
 
                             </div>
@@ -2715,101 +2810,68 @@ if (
 
                     </div>
 
-
-                    <!-- SUMMARY -->
+                    <!-- RINGKASAN TOTAL -->
 
                     <div class="summary">
 
                         <div class="summary-row">
 
-                            <span>
-                                Total Item
-                            </span>
+                            <span>Total Item</span>
 
                             <strong>
-
-                                <?= (int)$totalItem ?>
-
-                                item
-
+                                <?= (int)$totalItem ?> item
                             </strong>
 
                         </div>
-
 
                         <div class="summary-row">
 
-                            <span>
-                                Subtotal
-                            </span>
+                            <span>Subtotal</span>
 
                             <strong>
-
                                 <?= rupiah($subtotal) ?>
-
                             </strong>
 
                         </div>
-
-
-                        <!-- PROMO -->
 
                         <?php if ($diskonPromo > 0): ?>
 
                             <div class="summary-row">
 
                                 <span>
-
                                     <i class="fas fa-tag"></i>
-
-                                    Promo
-                                    (<?= e($kodePromo) ?>)
-
+                                    Promo (<?= e($kodePromo) ?>)
                                 </span>
 
-                                <strong
-                                    style="color:#527853;">
-
+                                <strong style="color:#527853;">
                                     - <?= rupiah($diskonPromo) ?>
-
                                 </strong>
 
                             </div>
 
                         <?php endif; ?>
 
-
                         <div class="summary-row">
 
-                            <span>
-                                Ongkir
-                            </span>
+                            <span>Ongkir</span>
 
                             <strong class="free-shipping" id="summaryOngkir">
-
                                 <?= $orderTypeCheckout === 'Take Away' ? 'Gratis' : rupiah($ongkir) ?>
-
                             </strong>
 
                         </div>
 
-
                         <div class="summary-total">
 
-                            <span>
-                                Total Pembayaran
-                            </span>
+                            <span>Total Pembayaran</span>
 
                             <strong id="summaryTotal">
-
                                 <?= rupiah($totalBayar) ?>
-
                             </strong>
 
                         </div>
 
                     </div>
-
 
                     <!-- PROMO AKTIF -->
 
@@ -2820,23 +2882,15 @@ if (
                             <div class="promo-checkout-left">
 
                                 <div class="promo-checkout-icon">
-
                                     <i class="fas fa-tag"></i>
-
                                 </div>
 
                                 <div class="promo-checkout-text">
 
-                                    <strong>
-
-                                        Promo berhasil digunakan
-
-                                    </strong>
+                                    <strong>Promo berhasil digunakan</strong>
 
                                     <span>
-
                                         <?= e($namaPromo) ?>
-
                                     </span>
 
                                 </div>
@@ -2844,17 +2898,14 @@ if (
                             </div>
 
                             <div class="promo-checkout-code">
-
                                 <?= e($kodePromo) ?>
-
                             </div>
 
                         </div>
 
                     <?php endif; ?>
 
-
-                    <!-- GRATIS ONGKIR -->
+                    <!-- INFORMASI ONGKIR -->
 
                     <div class="free-box">
 
@@ -2863,11 +2914,15 @@ if (
                         <div>
 
                             <strong id="shippingTitle">
-                                <?= $orderTypeCheckout === 'Take Away' ? 'Take Away - Gratis' : 'Delivery - Ongkir ' . e(rupiah($ongkir)) ?>
+                                <?= $orderTypeCheckout === 'Take Away'
+                                    ? 'Take Away - Gratis'
+                                    : 'Delivery - Ongkir ' . e(rupiah($ongkir)) ?>
                             </strong>
 
                             <span id="shippingText">
-                                <?= $orderTypeCheckout === 'Take Away' ? 'Ambil langsung di outlet Toku Coffee.' : 'Pesanan akan diantar ke alamat yang kamu masukkan.' ?>
+                                <?= $orderTypeCheckout === 'Take Away'
+                                    ? 'Ambil langsung di outlet Toku Coffee.'
+                                    : 'Pesanan akan diantar ke alamat yang kamu masukkan.' ?>
                             </span>
 
                         </div>
@@ -2876,24 +2931,19 @@ if (
 
                 </div>
 
-
-                <!-- SECURITY -->
+                <!-- SECURITY INFO -->
 
                 <div class="security-info">
 
                     <h3>
-
                         <i class="fas fa-shield-halved"></i>
-
                         Checkout Aman
-
                     </h3>
 
                     <p>
-
-                        Pastikan tipe pesanan, nama, nomor telepon, alamat (untuk Delivery),
-                        dan metode pembayaran sudah benar sebelum melanjutkan pesanan.
-
+                        Pastikan tipe pesanan, nama, nomor telepon,
+                        alamat (untuk Delivery), dan metode pembayaran
+                        sudah benar sebelum melanjutkan pesanan.
                     </p>
 
                 </div>
@@ -2904,131 +2954,90 @@ if (
 
     </section>
 
-
     <!-- ======================================================
          FOOTER
     ======================================================= -->
 
-    <section
-        class="footer"
-        id="footer">
+    <section class="footer" id="footer">
 
         <div class="box-container">
 
             <div class="box">
 
-                <h3>
-                    Toku Coffee
-                </h3>
+                <h3>Toku Coffee</h3>
 
-                <a href="index.php">
-                    Beranda
-                </a>
-
-                <a href="index.php#menu">
-                    Menu
-                </a>
-
-                <a href="index.php#about">
-                    Tentang Kami
-                </a>
+                <a href="index.php">Beranda</a>
+                <a href="index.php#menu">Menu</a>
+                <a href="index.php#about">Tentang Kami</a>
 
             </div>
 
-
             <div class="box">
 
-                <h3>
-                    Akun
-                </h3>
+                <h3>Akun</h3>
 
                 <a href="akun-pelanggan.php">
-
                     <i class="fas fa-user"></i>
-
                     Akun Saya
-
                 </a>
 
                 <a href="akun-pelanggan.php#riwayat">
-
                     <i class="fas fa-receipt"></i>
-
                     Pesanan Saya
-
                 </a>
 
             </div>
 
-
             <div class="box">
 
-                <h3>
-                    Menu
-                </h3>
+                <h3>Menu</h3>
 
                 <a href="index.php#menu">
-
                     <i class="fas fa-mug-hot"></i>
-
                     Semua Menu
-
                 </a>
 
                 <a href="keranjang.php">
-
                     <i class="fas fa-shopping-bag"></i>
-
-                    Keranjang
-                    (<?= $jumlahKeranjang ?>)
-
+                    Keranjang (<?= $jumlahKeranjang ?>)
                 </a>
 
             </div>
 
-
             <div class="box">
 
-                <h3>
-                    Hubungi Kami
-                </h3>
+                <h3>Hubungi Kami</h3>
 
                 <a href="tel:+6281200000000">
-
                     <i class="fas fa-phone"></i>
-
                     +62 812-0000-0000
-
                 </a>
 
                 <a href="mailto:hallo@tokucoffee.id">
-
                     <i class="fas fa-envelope"></i>
-
                     hallo@tokucoffee.id
-
                 </a>
 
             </div>
 
         </div>
 
-
         <div class="credit">
 
-            &copy;
+            &copy; <?= date('Y') ?>
 
-            <?= date('Y') ?>
-
-            <span>
-                Toku Coffee
-            </span>
+            <span>Toku Coffee</span>
 
             | Seluruh hak cipta dilindungi
 
         </div>
 
     </section>
+
+    <!-- ======================================================
+         USER DROPDOWN
+    ======================================================= -->
+
     <script>
         document.addEventListener('DOMContentLoaded', function() {
 
@@ -3039,7 +3048,6 @@ if (
 
                 profileBtn.addEventListener('click', function(e) {
                     e.stopPropagation();
-
                     dropdown.classList.toggle('active');
                 });
 
@@ -3055,126 +3063,190 @@ if (
         });
     </script>
 
+    <!-- ======================================================
+         CHECKOUT JAVASCRIPT
+    ======================================================= -->
+
     <script>
         /* =====================================================
            MOBILE MENU
         ===================================================== */
 
-        const menuBtn =
-            document.querySelector('#menu-btn');
+        const menuBtn = document.querySelector('#menu-btn');
+        const navbar = document.querySelector('.navbar');
 
-        const navbar =
-            document.querySelector('.navbar');
-
-        if (
-            menuBtn &&
-            navbar
-        ) {
+        if (menuBtn && navbar) {
 
             menuBtn.onclick = () => {
-
-                navbar.classList.toggle(
-                    'active'
-                );
-
-                menuBtn.classList.toggle(
-                    'fa-times'
-                );
+                navbar.classList.toggle('active');
+                menuBtn.classList.toggle('fa-times');
             };
 
-            window.onscroll = () => {
-
-                navbar.classList.remove(
-                    'active'
-                );
-
-                menuBtn.classList.remove(
-                    'fa-times'
-                );
-            };
+            window.addEventListener('scroll', () => {
+                navbar.classList.remove('active');
+                menuBtn.classList.remove('fa-times');
+            });
         }
 
-
         /* =====================================================
-           KONFIRMASI PESANAN
+           FORMAT RUPIAH
         ===================================================== */
 
         function formatRupiah(angka) {
             return 'Rp ' + Number(angka).toLocaleString('id-ID');
         }
 
-        function toggleOrderType() {
-            const selected = document.querySelector('input[name="tipe_pesanan"]:checked')?.value || 'Delivery';
-            const deliveryFields = document.getElementById('deliveryFields');
-            const takeAwayInfo = document.getElementById('takeAwayInfo');
-            const kota = document.getElementById('kota');
-            const alamat = document.getElementById('alamat');
-            const title = document.getElementById('shippingTitle');
-            const text = document.getElementById('shippingText');
-            const summaryOngkir = document.getElementById('summaryOngkir');
-            const summaryTotal = document.getElementById('summaryTotal');
+        /* =====================================================
+           TOGGLE TAKE AWAY / DELIVERY
+        ===================================================== */
 
-            // Nilai dari PHP agar total di layar mengikuti subtotal + promo yang sedang aktif.
-            const subtotal = <?= json_encode((float)$subtotal) ?>;
-            const diskonPromo = <?= json_encode((float)$diskonPromo) ?>;
+        function toggleOrderType() {
+
+            const selected =
+                document.querySelector('input[name="tipe_pesanan"]:checked')?.value ||
+                'Delivery';
+
+            const deliveryFields =
+                document.getElementById('deliveryFields');
+
+            const takeAwayInfo =
+                document.getElementById('takeAwayInfo');
+
+            const kota =
+                document.getElementById('kota');
+
+            const alamat =
+                document.getElementById('alamat');
+
+            const title =
+                document.getElementById('shippingTitle');
+
+            const text =
+                document.getElementById('shippingText');
+
+            const summaryOngkir =
+                document.getElementById('summaryOngkir');
+
+            const summaryTotal =
+                document.getElementById('summaryTotal');
+
+            const subtotal =
+                <?= json_encode((float)$subtotal) ?>;
+
+            const diskonPromo =
+                <?= json_encode((float)$diskonPromo) ?>;
+
             const ongkirDelivery = 10000;
 
-            const subtotalSetelahPromo = Math.max(0, subtotal - diskonPromo);
-            const ongkirSekarang = selected === 'Take Away' ? 0 : ongkirDelivery;
-            const totalSekarang = subtotalSetelahPromo + ongkirSekarang;
+            const subtotalSetelahPromo =
+                Math.max(0, subtotal - diskonPromo);
 
-            document.querySelectorAll('.order-type-option').forEach(el => el.classList.remove('selected'));
-            document.querySelector('input[name="tipe_pesanan"]:checked')?.closest('.order-type-option')?.classList.add('selected');
+            const ongkirSekarang =
+                selected === 'Take Away' ? 0 : ongkirDelivery;
+
+            const totalSekarang =
+                subtotalSetelahPromo + ongkirSekarang;
+
+            /* UPDATE TAMPILAN PILIHAN */
+
+            document.querySelectorAll('.order-type-option').forEach(el => {
+                el.classList.remove('selected');
+            });
+
+            document
+                .querySelector('input[name="tipe_pesanan"]:checked')
+                ?.closest('.order-type-option')
+                ?.classList.add('selected');
+
+            /* TAKE AWAY */
 
             if (selected === 'Take Away') {
+
                 deliveryFields.style.display = 'none';
                 takeAwayInfo.style.display = 'flex';
+
                 kota.required = false;
                 alamat.required = false;
+
                 title.textContent = 'Take Away - Gratis';
                 text.textContent = 'Ambil langsung di outlet Toku Coffee.';
-                if (summaryOngkir) summaryOngkir.textContent = 'Gratis';
+
+                if (summaryOngkir) {
+                    summaryOngkir.textContent = 'Gratis';
+                }
+
             } else {
+
+                /* DELIVERY */
+
                 deliveryFields.style.display = 'block';
                 takeAwayInfo.style.display = 'none';
+
                 kota.required = true;
                 alamat.required = true;
+
                 title.textContent = 'Delivery - Ongkir Rp 10.000';
                 text.textContent = 'Pesanan akan diantar ke alamat yang kamu masukkan.';
-                if (summaryOngkir) summaryOngkir.textContent = formatRupiah(ongkirDelivery);
+
+                if (summaryOngkir) {
+                    summaryOngkir.textContent = formatRupiah(ongkirDelivery);
+                }
             }
+
+            /* UPDATE TOTAL PEMBAYARAN */
 
             if (summaryTotal) {
                 summaryTotal.textContent = formatRupiah(totalSekarang);
             }
         }
 
+        /* =====================================================
+           KONFIRMASI PESANAN
+        ===================================================== */
+
         function konfirmasiPesanan() {
-            const nama = document.querySelector('input[name="nama"]')?.value.trim();
-            const telepon = document.querySelector('input[name="telepon"]')?.value.trim();
-            const tipe = document.querySelector('input[name="tipe_pesanan"]:checked')?.value;
-            const metode = document.querySelector('input[name="metode_pembayaran"]:checked')?.value;
+
+            const nama =
+                document.querySelector('input[name="nama"]')?.value.trim();
+
+            const telepon =
+                document.querySelector('input[name="telepon"]')?.value.trim();
+
+            const tipe =
+                document.querySelector('input[name="tipe_pesanan"]:checked')?.value;
+
+            const metode =
+                document.querySelector('input[name="metode_pembayaran"]:checked')?.value;
 
             if (!nama) {
                 alert('Nama pelanggan wajib diisi.');
                 return false;
             }
+
             if (!telepon) {
                 alert('Nomor telepon wajib diisi.');
                 return false;
             }
+
             if (!tipe) {
                 alert('Silakan pilih Take Away atau Delivery.');
                 return false;
             }
+
             if (tipe === 'Delivery') {
-                const kota = document.querySelector('input[name="kota"]')?.value.trim();
-                const alamat = document.querySelector('textarea[name="alamat"]')?.value.trim();
+
+                const kota =
+                    document.querySelector('input[name="kota"]')?.value.trim();
+
+                const alamat =
+                    document.querySelector('textarea[name="alamat"]')?.value.trim();
+
                 if (!kota || !alamat) {
                     alert('Kota dan alamat wajib diisi untuk Delivery.');
                     return false;
                 }
             }
+
             if (!metode) {
                 alert('Silakan pilih metode pembayaran.');
                 return false;
@@ -3182,23 +3254,33 @@ if (
 
             let pesan = 'Tipe pesanan: ' + tipe + '\n';
             pesan += 'Pembayaran: ' + metode + '\n\n';
+
             if (tipe === 'Take Away') {
                 pesan += 'Pesanan akan diambil langsung di Toku Coffee.\n\n';
             } else {
                 pesan += 'Ongkir: Rp 10.000\n\n';
             }
+
             pesan += metode === 'COD' ?
                 'Pesanan COD akan langsung dibuat.\nApakah data pesanan sudah benar?' :
                 'Kamu akan diarahkan ke halaman pembayaran.\nApakah data pesanan sudah benar?';
 
             <?php if ($diskonPromo > 0): ?>
-                pesan = 'Promo <?= e($kodePromo) ?> aktif dengan diskon <?= e(rupiah($diskonPromo)) ?>.\n\n' + pesan;
+                pesan =
+                    'Promo <?= e($kodePromo) ?> aktif dengan diskon <?= e(rupiah($diskonPromo)) ?>.\n\n' +
+                    pesan;
             <?php endif; ?>
 
             return confirm(pesan);
         }
 
-        document.addEventListener('DOMContentLoaded', toggleOrderType);
+        /* =====================================================
+           JALANKAN SAAT HALAMAN DIBUKA
+        ===================================================== */
+
+        document.addEventListener('DOMContentLoaded', function() {
+            toggleOrderType();
+        });
     </script>
 
 </body>

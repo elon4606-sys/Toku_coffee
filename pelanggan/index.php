@@ -224,6 +224,199 @@ $produkFallback = [
 
 
 /* =====================================================
+   RATING PRODUK - AJAX
+===================================================== */
+
+if (
+    $_SERVER['REQUEST_METHOD'] === 'POST' &&
+    isset($_POST['rating_action'])
+) {
+    header('Content-Type: application/json; charset=UTF-8');
+
+    $ratingAction = $_POST['rating_action'];
+    $productIdRating = filter_input(INPUT_POST, 'product_id', FILTER_VALIDATE_INT);
+
+    if (!$productIdRating || $productIdRating <= 0) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'Produk tidak valid.'
+        ]);
+        exit;
+    }
+
+    // Pastikan produk benar-benar berasal dari tabel produk.
+    $stmtProductRating = $conn->prepare("
+        SELECT id
+        FROM produk
+        WHERE id = ?
+          AND status = 'aktif'
+        LIMIT 1
+    ");
+
+    if (!$stmtProductRating) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'Tidak dapat memeriksa data produk.'
+        ]);
+        exit;
+    }
+
+    $stmtProductRating->bind_param("i", $productIdRating);
+    $stmtProductRating->execute();
+    $productRatingExists = $stmtProductRating->get_result()->num_rows > 0;
+    $stmtProductRating->close();
+
+    if (!$productRatingExists) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'Produk tidak ditemukan.'
+        ]);
+        exit;
+    }
+
+    if ($ratingAction === 'ambil') {
+        $stmtSummary = $conn->prepare("
+            SELECT
+                ROUND(AVG(r.rating), 1) AS average_rating,
+                COUNT(r.id) AS total_reviews
+            FROM product_reviews r
+            WHERE r.product_id = ?
+        ");
+        $stmtSummary->bind_param("i", $productIdRating);
+        $stmtSummary->execute();
+        $summary = $stmtSummary->get_result()->fetch_assoc();
+        $stmtSummary->close();
+
+        $stmtReviews = $conn->prepare("
+            SELECT
+                r.rating,
+                r.review,
+                r.created_at,
+                COALESCE(NULLIF(u.full_name, ''), u.username, 'Pelanggan') AS nama_user
+            FROM product_reviews r
+            INNER JOIN users u ON u.id = r.user_id
+            WHERE r.product_id = ?
+            ORDER BY r.updated_at DESC, r.id DESC
+            LIMIT 20
+        ");
+        $stmtReviews->bind_param("i", $productIdRating);
+        $stmtReviews->execute();
+        $resultReviews = $stmtReviews->get_result();
+
+        $reviews = [];
+        while ($reviewRow = $resultReviews->fetch_assoc()) {
+            $reviews[] = [
+                'nama_user' => $reviewRow['nama_user'],
+                'rating' => (int)$reviewRow['rating'],
+                'review' => $reviewRow['review'],
+                'created_at' => date('d-m-Y', strtotime($reviewRow['created_at']))
+            ];
+        }
+        $stmtReviews->close();
+
+        $stmtMyReview = $conn->prepare("
+            SELECT rating, review
+            FROM product_reviews
+            WHERE product_id = ? AND user_id = ?
+            LIMIT 1
+        ");
+        $stmtMyReview->bind_param("ii", $productIdRating, $userId);
+        $stmtMyReview->execute();
+        $myReview = $stmtMyReview->get_result()->fetch_assoc();
+        $stmtMyReview->close();
+
+        echo json_encode([
+            'success' => true,
+            'average_rating' => (float)($summary['average_rating'] ?? 0),
+            'total_reviews' => (int)($summary['total_reviews'] ?? 0),
+            'reviews' => $reviews,
+            'my_review' => $myReview ? [
+                'rating' => (int)$myReview['rating'],
+                'review' => $myReview['review']
+            ] : null
+        ]);
+        exit;
+    }
+
+    if ($ratingAction === 'simpan') {
+        $ratingValue = filter_input(INPUT_POST, 'rating', FILTER_VALIDATE_INT);
+        $reviewText = trim($_POST['review'] ?? '');
+
+        if (!$ratingValue || $ratingValue < 1 || $ratingValue > 5) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Silakan pilih rating antara 1 sampai 5 bintang.'
+            ]);
+            exit;
+        }
+
+        if ($reviewText === '') {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Ulasan tidak boleh kosong.'
+            ]);
+            exit;
+        }
+
+        if (mb_strlen($reviewText) > 1000) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Ulasan maksimal 1000 karakter.'
+            ]);
+            exit;
+        }
+
+        $stmtSaveReview = $conn->prepare("
+            INSERT INTO product_reviews
+                (product_id, user_id, rating, review)
+            VALUES (?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                rating = VALUES(rating),
+                review = VALUES(review),
+                updated_at = CURRENT_TIMESTAMP
+        ");
+
+        if (!$stmtSaveReview) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Gagal menyiapkan penyimpanan ulasan.'
+            ]);
+            exit;
+        }
+
+        $stmtSaveReview->bind_param(
+            "iiis",
+            $productIdRating,
+            $userId,
+            $ratingValue,
+            $reviewText
+        );
+
+        if ($stmtSaveReview->execute()) {
+            echo json_encode([
+                'success' => true,
+                'message' => 'Rating dan ulasan berhasil disimpan.'
+            ]);
+        } else {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Rating gagal disimpan. Silakan coba lagi.'
+            ]);
+        }
+
+        $stmtSaveReview->close();
+        exit;
+    }
+
+    echo json_encode([
+        'success' => false,
+        'message' => 'Aksi rating tidak dikenali.'
+    ]);
+    exit;
+}
+
+
+/* =====================================================
    TAMBAH KE KERANJANG - AJAX
 ===================================================== */
 
@@ -722,6 +915,39 @@ if (
     $produkMenu =
         $produkFallback;
 }
+
+/* =====================================================
+   AMBIL RINGKASAN RATING SETIAP PRODUK
+===================================================== */
+
+$ratingProdukMap = [];
+
+$resultRatingProduk = @$conn->query("
+    SELECT
+        product_id,
+        ROUND(AVG(rating), 1) AS average_rating,
+        COUNT(*) AS total_reviews
+    FROM product_reviews
+    GROUP BY product_id
+");
+
+if ($resultRatingProduk) {
+    while ($ratingRow = $resultRatingProduk->fetch_assoc()) {
+        $ratingProdukMap[(string)$ratingRow['product_id']] = [
+            'average_rating' => (float)$ratingRow['average_rating'],
+            'total_reviews' => (int)$ratingRow['total_reviews']
+        ];
+    }
+}
+
+foreach ($produkMenu as &$produkRatingItem) {
+    $ratingKey = (string)$produkRatingItem['id'];
+    $produkRatingItem['average_rating'] =
+        $ratingProdukMap[$ratingKey]['average_rating'] ?? 0;
+    $produkRatingItem['total_reviews'] =
+        $ratingProdukMap[$ratingKey]['total_reviews'] ?? 0;
+}
+unset($produkRatingItem);
 
 ?>
 
@@ -1453,6 +1679,191 @@ if (
 
 
         /* =====================================================
+           RATING PRODUK
+        ===================================================== */
+
+        .product-rating-summary {
+            display: flex;
+            align-items: center;
+            gap: .7rem;
+            margin: .3rem 0 1rem;
+            color: #777;
+            font-size: 1.2rem;
+        }
+
+        .product-rating-summary .stars,
+        .rating-stars {
+            display: inline-flex;
+            gap: .2rem;
+            color: #e5a52b;
+        }
+
+        .product-rating-summary .rating-number {
+            color: #443;
+            font-weight: 700;
+        }
+
+        .rating-section {
+            border-top: .1rem solid #eee;
+            margin-top: 2rem;
+            padding-top: 2rem;
+            max-height: 34rem;
+            overflow-y: auto;
+        }
+
+        .rating-section h3 {
+            color: #443;
+            font-size: 1.8rem;
+            margin-bottom: 1.2rem;
+        }
+
+        .rating-overview {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 1.8rem;
+        }
+
+        .rating-overview strong {
+            font-size: 2.8rem;
+            color: #443;
+        }
+
+        .rating-overview span {
+            display: block;
+            color: #888;
+            font-size: 1.1rem;
+        }
+
+        .rating-form {
+            background: #faf8f4;
+            border: .1rem solid #eee5da;
+            border-radius: 1.2rem;
+            padding: 1.5rem;
+            margin-bottom: 1.8rem;
+        }
+
+        .rating-form label {
+            display: block;
+            color: #443;
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: .7rem;
+        }
+
+        .rating-input-stars {
+            display: flex;
+            gap: .5rem;
+            margin-bottom: 1.2rem;
+        }
+
+        .rating-input-stars button {
+            border: 0;
+            background: transparent;
+            color: #ccc;
+            font-size: 2.5rem;
+            cursor: pointer;
+            padding: .2rem;
+        }
+
+        .rating-input-stars button.active,
+        .rating-input-stars button:hover {
+            color: #e5a52b;
+        }
+
+        .rating-form textarea {
+            width: 100%;
+            min-height: 8rem;
+            resize: vertical;
+            border: .1rem solid #ddd;
+            border-radius: .8rem;
+            padding: 1rem;
+            font: inherit;
+            font-size: 1.2rem;
+            outline: none;
+            margin-bottom: 1rem;
+        }
+
+        .rating-form textarea:focus {
+            border-color: var(--main-color);
+        }
+
+        .rating-submit-btn {
+            border: 0;
+            background: var(--main-color);
+            color: #fff;
+            padding: .9rem 1.5rem;
+            border-radius: .8rem;
+            font: inherit;
+            font-size: 1.2rem;
+            cursor: pointer;
+        }
+
+        .rating-submit-btn:disabled {
+            opacity: .6;
+            cursor: wait;
+        }
+
+        .review-list {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .review-item {
+            padding: 1.2rem 0;
+            border-bottom: .1rem solid #eee;
+        }
+
+        .review-item:last-child {
+            border-bottom: 0;
+        }
+
+        .review-item-head {
+            display: flex;
+            justify-content: space-between;
+            gap: 1rem;
+            align-items: center;
+            margin-bottom: .5rem;
+        }
+
+        .review-item-head strong {
+            color: #443;
+            font-size: 1.2rem;
+        }
+
+        .review-item-date {
+            color: #aaa;
+            font-size: 1rem;
+        }
+
+        .review-item p {
+            color: #666;
+            font-size: 1.2rem;
+            line-height: 1.6;
+            margin: .5rem 0 0;
+            overflow-wrap: anywhere;
+        }
+
+        .rating-empty {
+            color: #999;
+            font-size: 1.2rem;
+            padding: 1rem 0;
+        }
+
+        .rating-message {
+            font-size: 1.1rem;
+            margin-top: .8rem;
+            color: #527853;
+        }
+
+        @media (max-width: 900px) {
+            .rating-section {
+                max-height: none;
+            }
+        }
+
+        /* =====================================================
            DETAIL MODAL
         ===================================================== */
 
@@ -1476,7 +1887,8 @@ if (
             max-width: 80rem;
             background: #fff;
             border-radius: 2rem;
-            overflow: hidden;
+            max-height: 90vh;
+            overflow-y: auto;
             position: relative;
             animation: modalShow .25s ease;
         }
@@ -1698,6 +2110,180 @@ if (
                 text-align: center;
             }
 
+        }
+
+
+        /* =====================================================
+           IKLAN VIDEO / FOTO TOKU COFFEE
+        ===================================================== */
+        .toku-ad-media {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            border-radius: 18px;
+        }
+
+        .toku-ad-media img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 18px;
+        }
+
+        .toku-ad-section {
+            padding: 3.5rem 4rem;
+            background: #f7f3ed;
+        }
+
+        .toku-ad-container {
+            max-width: 120rem;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1.05fr .95fr;
+            align-items: center;
+            gap: 3.5rem;
+            padding: 2.2rem;
+            background: #fff;
+            border: .1rem solid #eee5da;
+            border-radius: 2rem;
+            box-shadow: 0 1rem 3rem rgba(55, 38, 25, .07);
+            overflow: hidden;
+        }
+
+        .toku-ad-media {
+            position: relative;
+            min-height: 30rem;
+            overflow: hidden;
+            border-radius: 1.5rem;
+            background: #2d211b;
+        }
+
+        .toku-ad-media video {
+            display: block;
+            width: 100%;
+            height: 100%;
+            min-height: 30rem;
+            object-fit: cover;
+        }
+
+        .toku-ad-copy {
+            padding: 1.5rem 2rem 1.5rem 0;
+        }
+
+        .toku-ad-kicker {
+            display: inline-flex;
+            align-items: center;
+            gap: .7rem;
+            padding: .7rem 1.3rem;
+            margin-bottom: 1.4rem;
+            border-radius: 5rem;
+            background: #f4eadc;
+            color: #8b6847;
+            font-size: 1.2rem;
+            font-weight: 700;
+            letter-spacing: .08rem;
+        }
+
+        .toku-ad-copy h2 {
+            margin: 0 0 1.2rem;
+            color: #2d211b;
+            font-size: clamp(2.5rem, 3.2vw, 4rem);
+            line-height: 1.2;
+        }
+
+        .toku-ad-copy h2 span {
+            color: #a87942;
+        }
+
+        .toku-ad-copy p {
+            margin: 0 0 2rem;
+            color: #777;
+            font-size: 1.4rem;
+            line-height: 1.8;
+        }
+
+        .toku-ad-points {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .9rem 1.5rem;
+            margin-bottom: 2.2rem;
+            color: #5d5148;
+            font-size: 1.2rem;
+        }
+
+        .toku-ad-points span {
+            display: inline-flex;
+            align-items: center;
+            gap: .6rem;
+        }
+
+        .toku-ad-points i {
+            color: #9a754d;
+        }
+
+        .toku-ad-cta {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: .8rem;
+            padding: 1.2rem 2rem;
+            border-radius: .9rem;
+            background: #443;
+            color: #fff !important;
+            font-size: 1.3rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: .25s ease;
+        }
+
+        .toku-ad-cta:hover {
+            background: #8b6847;
+            transform: translateY(-.2rem);
+        }
+
+        .toku-ad-note {
+            display: block;
+            margin-top: 1rem;
+            color: #aaa;
+            font-size: 1.05rem;
+        }
+
+        @media (max-width: 900px) {
+            .toku-ad-section {
+                padding: 2.5rem 1.5rem;
+            }
+
+            .toku-ad-container {
+                grid-template-columns: 1fr;
+                gap: 1.5rem;
+                padding: 1.5rem;
+            }
+
+            .toku-ad-copy {
+                padding: 1rem .5rem 1.5rem;
+            }
+
+            .toku-ad-media,
+            .toku-ad-media video {
+                min-height: 24rem;
+            }
+        }
+
+        @media (max-width: 480px) {
+
+            .toku-ad-media,
+            .toku-ad-media video {
+                min-height: 19rem;
+            }
+
+            .toku-ad-copy h2 {
+                font-size: 2.7rem;
+            }
+
+            .toku-ad-cta {
+                width: 100%;
+            }
         }
     </style>
 
@@ -1939,6 +2525,56 @@ if (
         </div>
 
     </section>
+
+    <!-- =====================================================
+         IKLAN VIDEO / FOTO TOKU COFFEE
+    ===================================================== -->
+
+    <section class="toku-ad-section" aria-label="Iklan Toku Coffee">
+        <div class="toku-ad-container">
+            <div class="toku-ad-media">
+                <img
+                    src="../image/Kisah Kopi Toku yang Hangat.gif"
+                    alt="Iklan animasi Toku Coffee"
+                    loading="lazy">
+            </div>
+
+            <div class="toku-ad-copy">
+                <span class="toku-ad-kicker">
+                    <i class="fas fa-mug-hot"></i>
+                    TEMAN TERBAIK SETIAP HARI
+                </span>
+
+                <h2>
+                    Satu Tegukan,
+                    <br>
+                    <span>Sejuta Cerita.</span>
+                </h2>
+
+                <p>
+                    Temukan racikan kopi dan minuman favoritmu di Toku Coffee.
+                    Dibuat untuk menemani waktu santai, aktivitas, dan momen
+                    spesialmu. Pilih menu yang kamu suka dan pesan sekarang!
+                </p>
+
+                <div class="toku-ad-points">
+                    <span><i class="fas fa-check-circle"></i> Racikan pilihan</span>
+                    <span><i class="fas fa-check-circle"></i> Banyak varian rasa</span>
+                    <span><i class="fas fa-check-circle"></i> Pesan praktis</span>
+                </div>
+
+                <a href="#menu" class="toku-ad-cta">
+                    Jelajahi Menu <i class="fas fa-arrow-right"></i>
+                </a>
+
+                <small class="toku-ad-note">
+                    Putar video untuk melihat promosi Toku Coffee.
+                </small>
+            </div>
+
+        </div>
+    </section>
+
     <!-- =====================================================
      PROMO TOKU COFFEE
     ===================================================== -->
@@ -2318,6 +2954,23 @@ if (
                         </p>
 
 
+                        <div class="product-rating-summary">
+                            <span class="stars" aria-label="Rating produk">
+                                <?php
+                                $ratingBintang = (int)round((float)($produk['average_rating'] ?? 0));
+                                for ($b = 1; $b <= 5; $b++):
+                                ?>
+                                    <i class="<?= $b <= $ratingBintang ? 'fas' : 'far' ?> fa-star"></i>
+                                <?php endfor; ?>
+                            </span>
+                            <span class="rating-number">
+                                <?= number_format((float)($produk['average_rating'] ?? 0), 1, ',', '.') ?>
+                            </span>
+                            <span>
+                                (<?= (int)($produk['total_reviews'] ?? 0) ?> ulasan)
+                            </span>
+                        </div>
+
                         <div class="product-bottom">
 
                             <span class="product-price">
@@ -2473,6 +3126,58 @@ if (
                     <div
                         class="modal-stock"
                         id="modalStock">
+                    </div>
+
+                    <!-- RATING DAN ULASAN PRODUK -->
+                    <div class="rating-section" id="ratingSection">
+                        <h3>Rating &amp; Ulasan Pelanggan</h3>
+
+                        <div class="rating-overview">
+                            <strong id="modalAverageRating">0.0</strong>
+                            <div>
+                                <div class="rating-stars" id="modalAverageStars">
+                                    <i class="far fa-star"></i>
+                                    <i class="far fa-star"></i>
+                                    <i class="far fa-star"></i>
+                                    <i class="far fa-star"></i>
+                                    <i class="far fa-star"></i>
+                                </div>
+                                <span id="modalTotalReviews">Belum ada ulasan</span>
+                            </div>
+                        </div>
+
+                        <form class="rating-form" id="ratingForm">
+                            <input type="hidden" id="ratingProductId" name="product_id">
+
+                            <label>Berikan rating kamu</label>
+                            <div class="rating-input-stars" id="ratingInputStars">
+                                <?php for ($star = 1; $star <= 5; $star++): ?>
+                                    <button type="button" data-rating="<?= $star ?>" aria-label="Rating <?= $star ?> bintang">
+                                        <i class="far fa-star"></i>
+                                    </button>
+                                <?php endfor; ?>
+                            </div>
+
+                            <input type="hidden" id="selectedRating" name="rating" value="0">
+
+                            <label for="ratingReview">Tulis ulasan</label>
+                            <textarea
+                                id="ratingReview"
+                                name="review"
+                                maxlength="1000"
+                                placeholder="Bagaimana rasa dan kualitas produk ini?"
+                                required></textarea>
+
+                            <button type="submit" class="rating-submit-btn" id="ratingSubmitBtn">
+                                <i class="fas fa-paper-plane"></i>
+                                Kirim Ulasan
+                            </button>
+                            <div class="rating-message" id="ratingMessage" role="status"></div>
+                        </form>
+
+                        <div class="review-list" id="reviewList">
+                            <div class="rating-empty">Memuat ulasan...</div>
+                        </div>
                     </div>
 
                 </div>
@@ -2916,6 +3621,197 @@ if (
                 '#modalStock'
             );
 
+        /* =====================================================
+           RATING PRODUK
+        ===================================================== */
+
+        const ratingProductId = document.querySelector('#ratingProductId');
+        const ratingForm = document.querySelector('#ratingForm');
+        const ratingInputStars = document.querySelector('#ratingInputStars');
+        const selectedRating = document.querySelector('#selectedRating');
+        const ratingReview = document.querySelector('#ratingReview');
+        const ratingSubmitBtn = document.querySelector('#ratingSubmitBtn');
+        const ratingMessage = document.querySelector('#ratingMessage');
+        const reviewList = document.querySelector('#reviewList');
+        const modalAverageRating = document.querySelector('#modalAverageRating');
+        const modalAverageStars = document.querySelector('#modalAverageStars');
+        const modalTotalReviews = document.querySelector('#modalTotalReviews');
+
+        function setSelectedRating(value) {
+            selectedRating.value = value;
+
+            ratingInputStars.querySelectorAll('button').forEach(button => {
+                const starValue = Number(button.dataset.rating);
+                const icon = button.querySelector('i');
+
+                button.classList.toggle('active', starValue <= value);
+                icon.className = starValue <= value ?
+                    'fas fa-star' :
+                    'far fa-star';
+            });
+        }
+
+        function renderAverageStars(value) {
+            const rounded = Math.round(Number(value) || 0);
+            modalAverageStars.innerHTML = '';
+
+            for (let i = 1; i <= 5; i++) {
+                const star = document.createElement('i');
+                star.className = i <= rounded ? 'fas fa-star' : 'far fa-star';
+                modalAverageStars.appendChild(star);
+            }
+        }
+
+        async function loadProductRatings(productId) {
+            reviewList.innerHTML = '<div class="rating-empty">Memuat ulasan...</div>';
+            ratingMessage.textContent = '';
+
+            const formData = new FormData();
+            formData.append('rating_action', 'ambil');
+            formData.append('product_id', productId);
+
+            try {
+                const response = await fetch(window.location.href, {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+
+                const data = await response.json();
+
+                if (!data.success) {
+                    reviewList.innerHTML = '<div class="rating-empty">Ulasan belum dapat dimuat.</div>';
+                    return;
+                }
+
+                const average = Number(data.average_rating || 0);
+                modalAverageRating.textContent = average.toFixed(1);
+                modalTotalReviews.textContent =
+                    `${data.total_reviews} ulasan`;
+                renderAverageStars(average);
+
+                if (data.my_review) {
+                    ratingReview.value = data.my_review.review;
+                    setSelectedRating(Number(data.my_review.rating));
+                    ratingSubmitBtn.innerHTML =
+                        '<i class="fas fa-save"></i> Perbarui Ulasan';
+                } else {
+                    ratingReview.value = '';
+                    setSelectedRating(0);
+                    ratingSubmitBtn.innerHTML =
+                        '<i class="fas fa-paper-plane"></i> Kirim Ulasan';
+                }
+
+                reviewList.innerHTML = '';
+
+                if (!data.reviews || data.reviews.length === 0) {
+                    reviewList.innerHTML =
+                        '<div class="rating-empty">Belum ada ulasan untuk produk ini. Jadilah yang pertama memberikan ulasan!</div>';
+                    return;
+                }
+
+                data.reviews.forEach(item => {
+                    const reviewItem = document.createElement('div');
+                    reviewItem.className = 'review-item';
+
+                    const head = document.createElement('div');
+                    head.className = 'review-item-head';
+
+                    const name = document.createElement('strong');
+                    name.textContent = item.nama_user;
+
+                    const date = document.createElement('span');
+                    date.className = 'review-item-date';
+                    date.textContent = item.created_at;
+
+                    head.appendChild(name);
+                    head.appendChild(date);
+
+                    const stars = document.createElement('div');
+                    stars.className = 'rating-stars';
+
+                    for (let i = 1; i <= 5; i++) {
+                        const star = document.createElement('i');
+                        star.className = i <= Number(item.rating) ?
+                            'fas fa-star' :
+                            'far fa-star';
+                        stars.appendChild(star);
+                    }
+
+                    const text = document.createElement('p');
+                    text.textContent = item.review;
+
+                    reviewItem.appendChild(head);
+                    reviewItem.appendChild(stars);
+                    reviewItem.appendChild(text);
+                    reviewList.appendChild(reviewItem);
+                });
+
+            } catch (error) {
+                console.error('Gagal mengambil rating:', error);
+                reviewList.innerHTML =
+                    '<div class="rating-empty">Terjadi kesalahan saat mengambil ulasan.</div>';
+            }
+        }
+
+        ratingInputStars.querySelectorAll('button').forEach(button => {
+            button.addEventListener('click', () => {
+                setSelectedRating(Number(button.dataset.rating));
+            });
+        });
+
+        ratingForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const ratingValue = Number(selectedRating.value);
+            const productId = ratingProductId.value;
+            const reviewValue = ratingReview.value.trim();
+
+            if (ratingValue < 1 || ratingValue > 5) {
+                ratingMessage.textContent = 'Silakan pilih rating bintang terlebih dahulu.';
+                return;
+            }
+
+            if (!reviewValue) {
+                ratingMessage.textContent = 'Ulasan tidak boleh kosong.';
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('rating_action', 'simpan');
+            formData.append('product_id', productId);
+            formData.append('rating', ratingValue);
+            formData.append('review', reviewValue);
+
+            ratingSubmitBtn.disabled = true;
+            ratingMessage.textContent = 'Menyimpan ulasan...';
+
+            try {
+                const response = await fetch(window.location.href, {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+
+                const data = await response.json();
+                ratingMessage.textContent = data.message || 'Permintaan selesai.';
+
+                if (data.success) {
+                    await loadProductRatings(productId);
+                    showToast(data.message);
+                }
+            } catch (error) {
+                console.error('Gagal menyimpan rating:', error);
+                ratingMessage.textContent = 'Terjadi kesalahan saat menyimpan ulasan.';
+            } finally {
+                ratingSubmitBtn.disabled = false;
+            }
+        });
+
 
         productCards.forEach(card => {
 
@@ -3015,6 +3911,23 @@ if (
 
                     }
 
+
+                    const productId = this.dataset.id || '';
+                    ratingProductId.value = productId;
+
+                    // Produk fallback memakai ID teks sehingga tidak dapat
+                    // menyimpan rating ke tabel produk database.
+                    if (!/^\d+$/.test(productId)) {
+                        ratingForm.style.display = 'none';
+                        reviewList.innerHTML =
+                            '<div class="rating-empty">Rating hanya tersedia untuk produk yang tersimpan di database.</div>';
+                        modalAverageRating.textContent = '0.0';
+                        modalTotalReviews.textContent = '0 ulasan';
+                        renderAverageStars(0);
+                    } else {
+                        ratingForm.style.display = 'block';
+                        loadProductRatings(productId);
+                    }
 
                     productModal.classList.add(
                         'active'
