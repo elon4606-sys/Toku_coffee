@@ -3,10 +3,6 @@
 require_once "../config/koneksi.php";
 require_once "../config/session.php";
 
-/*
- * Setup fitur pengiriman.
- * Tidak mengubah fitur akun yang sudah ada.
- */
 if (file_exists("../config/sales_setup.php")) {
     require_once "../config/sales_setup.php";
 }
@@ -37,19 +33,14 @@ if ($role !== 'customer') {
 }
 
 /* =====================================================
-   SIAPKAN FITUR PENGIRIMAN
+   SETUP PENGIRIMAN
 ===================================================== */
 
-if (
-    function_exists('setupSalesPengiriman')
-) {
+if (function_exists('setupSalesPengiriman')) {
     try {
         setupSalesPengiriman($conn);
     } catch (Throwable $e) {
-        /*
-         * Tidak menghentikan halaman akun
-         * apabila setup pengiriman gagal.
-         */
+        // Halaman akun tetap berjalan jika setup gagal.
     }
 }
 
@@ -61,7 +52,7 @@ if (!function_exists('e')) {
     function e($text)
     {
         return htmlspecialchars(
-            (string)$text,
+            (string) $text,
             ENT_QUOTES,
             'UTF-8'
         );
@@ -72,7 +63,7 @@ if (!function_exists('rupiah')) {
     function rupiah($angka)
     {
         return 'Rp ' . number_format(
-            (float)$angka,
+            (float) $angka,
             0,
             ',',
             '.'
@@ -83,48 +74,31 @@ if (!function_exists('rupiah')) {
 function statusClass($status)
 {
     return strtolower(
-        str_replace(
-            ' ',
-            '-',
-            trim((string)$status)
-        )
+        str_replace(' ', '-', trim((string) $status))
     );
 }
 
-/*
- * Label status pengiriman.
- */
 function shippingLabel($status)
 {
-    $status = trim((string)$status);
-
     $labels = [
-        'Dijadwalkan'        => 'Menunggu Pick Up',
-        'Dalam Perjalanan'   => 'Sedang Dikirim',
-        'Terkirim'           => 'Pesanan Diterima',
-        'Dibatalkan'         => 'Dibatalkan'
+        'Dijadwalkan'      => 'Menunggu Pick Up',
+        'Dalam Perjalanan' => 'Sedang Dikirim',
+        'Terkirim'         => 'Pesanan Diterima',
+        'Dibatalkan'       => 'Dibatalkan'
     ];
+
+    $status = trim((string) $status);
 
     return $labels[$status] ?? ($status ?: '-');
 }
 
-/*
- * Class warna status pengiriman.
- */
 function shippingStatusClass($status)
 {
     return strtolower(
-        str_replace(
-            ' ',
-            '-',
-            trim((string)$status)
-        )
+        str_replace(' ', '-', trim((string) $status))
     );
 }
 
-/*
- * Format tanggal estimasi.
- */
 function formatTanggalTiba($tanggal)
 {
     if (empty($tanggal)) {
@@ -133,15 +107,17 @@ function formatTanggalTiba($tanggal)
 
     $timestamp = strtotime($tanggal);
 
-    if (!$timestamp) {
-        return 'Belum tersedia';
-    }
-
-    return date(
-        'd M Y',
-        $timestamp
-    );
+    return $timestamp
+        ? date('d M Y', $timestamp)
+        : 'Belum tersedia';
 }
+
+/* =====================================================
+   PESAN SUKSES / ERROR
+===================================================== */
+
+$pesanSukses = '';
+$pesanError  = '';
 
 /* =====================================================
    DATA USER
@@ -156,36 +132,30 @@ $stmtUser = $conn->prepare("
         username,
         email,
         role,
-        status
+        status,
+        address,
+        city
     FROM users
     WHERE id = ?
     LIMIT 1
 ");
 
 if ($stmtUser) {
-
-    $stmtUser->bind_param(
-        "i",
-        $userId
-    );
-
+    $stmtUser->bind_param("i", $userId);
     $stmtUser->execute();
 
     $resultUser = $stmtUser->get_result();
-
     $user = $resultUser->fetch_assoc();
 
     $stmtUser->close();
 }
 
 if (!$user) {
-
     session_destroy();
 
     header(
         "Location: ../login/login.php?error=user_tidak_ditemukan"
     );
-
     exit;
 }
 
@@ -193,25 +163,15 @@ if (!$user) {
    INFORMASI USER
 ===================================================== */
 
-$namaUser =
-    $user['full_name']
+$namaUser = $user['full_name']
     ?: $user['username']
     ?: 'Pelanggan';
 
-$username =
-    $user['username']
-    ?? '-';
+$username  = $user['username'] ?? '-';
+$emailUser = $user['email'] ?? '-';
+$statusUser = $user['status'] ?? 'Aktif';
 
-$emailUser =
-    $user['email']
-    ?? '-';
-
-$statusUser =
-    $user['status']
-    ?? 'Aktif';
-
-$avatarName =
-    urlencode($namaUser);
+$avatarName = urlencode($namaUser);
 
 /* =====================================================
    KERANJANG
@@ -223,20 +183,81 @@ if (
     isset($_SESSION['keranjang']) &&
     is_array($_SESSION['keranjang'])
 ) {
-
-    foreach (
-        $_SESSION['keranjang']
-        as $item
-    ) {
-
-        $qty =
-            $item['qty']
-            ?? $item['jumlah']
-            ?? 0;
-
-        $jumlahKeranjang += (int)$qty;
+    foreach ($_SESSION['keranjang'] as $item) {
+        $qty = $item['qty'] ?? $item['jumlah'] ?? 0;
+        $jumlahKeranjang += (int) $qty;
     }
 }
+
+/* =====================================================
+   HAPUS WISHLIST
+===================================================== */
+
+if (
+    $_SERVER['REQUEST_METHOD'] === 'POST' &&
+    ($_POST['wishlist_action'] ?? '') === 'hapus'
+) {
+    $produkWishlistId = (int) ($_POST['produk_id'] ?? 0);
+
+    if ($produkWishlistId > 0) {
+        $stmtHapusWishlist = $conn->prepare("
+            DELETE FROM wishlist
+            WHERE user_id = ?
+            AND produk_id = ?
+        ");
+
+        if ($stmtHapusWishlist) {
+            $stmtHapusWishlist->bind_param(
+                "ii",
+                $userId,
+                $produkWishlistId
+            );
+
+            $stmtHapusWishlist->execute();
+            $stmtHapusWishlist->close();
+        }
+    }
+
+    header("Location: akun-pelanggan.php#wishlist");
+    exit;
+}
+
+/* =====================================================
+   DATA WISHLIST
+===================================================== */
+
+$wishlistItems = [];
+$totalWishlist = 0;
+
+$stmtWishlist = $conn->prepare("
+    SELECT
+        w.produk_id,
+        w.created_at,
+        p.nama_produk,
+        p.harga,
+        p.gambar,
+        p.stok
+    FROM wishlist w
+    INNER JOIN produk p
+        ON p.id = w.produk_id
+    WHERE w.user_id = ?
+    ORDER BY w.created_at DESC
+");
+
+if ($stmtWishlist) {
+    $stmtWishlist->bind_param("i", $userId);
+    $stmtWishlist->execute();
+
+    $resultWishlist = $stmtWishlist->get_result();
+
+    while ($row = $resultWishlist->fetch_assoc()) {
+        $wishlistItems[] = $row;
+    }
+
+    $stmtWishlist->close();
+}
+
+$totalWishlist = count($wishlistItems);
 
 /* =====================================================
    DATA PESANAN
@@ -249,10 +270,6 @@ $pesananAktif   = 0;
 
 $orders = [];
 
-/*
- * Pesanan customer sekaligus mengambil
- * informasi pengiriman terakhir yang aktif.
- */
 $stmtOrder = $conn->prepare("
     SELECT
         p.id,
@@ -287,45 +304,26 @@ $stmtOrder = $conn->prepare("
         ON j.id = ps.jasa_id
 
     WHERE p.user_id = ?
-
     ORDER BY p.id DESC
 ");
 
 if ($stmtOrder) {
-
-    $stmtOrder->bind_param(
-        "i",
-        $userId
-    );
-
+    $stmtOrder->bind_param("i", $userId);
     $stmtOrder->execute();
 
     $resultOrder = $stmtOrder->get_result();
 
-    while (
-        $row =
-        $resultOrder->fetch_assoc()
-    ) {
-
+    while ($row = $resultOrder->fetch_assoc()) {
         $orders[] = $row;
-
         $totalPesanan++;
 
-        $status =
-            strtolower(
-                trim(
-                    $row['status'] ?? ''
-                )
-            );
+        $status = strtolower(trim($row['status'] ?? ''));
 
         if ($status !== 'dibatalkan') {
-
-            $totalBelanja +=
-                (float)$row['total'];
+            $totalBelanja += (float) $row['total'];
         }
 
         if ($status === 'selesai') {
-
             $pesananSelesai++;
         }
 
@@ -333,7 +331,6 @@ if ($stmtOrder) {
             $status !== 'selesai' &&
             $status !== 'dibatalkan'
         ) {
-
             $pesananAktif++;
         }
     }
@@ -342,38 +339,20 @@ if ($stmtOrder) {
 }
 
 /* =====================================================
-   LEVEL CUSTOMER
+   LEVEL & POIN CUSTOMER
 ===================================================== */
 
 if ($totalBelanja >= 10000000) {
-
     $level = 'Platinum';
 } elseif ($totalBelanja >= 5000000) {
-
     $level = 'Gold';
 } elseif ($totalBelanja >= 2000000) {
-
     $level = 'Silver';
 } else {
-
     $level = 'Bronze';
 }
 
-/* =====================================================
-   POIN REWARD
-===================================================== */
-
-$poin =
-    floor(
-        $totalBelanja / 10000
-    );
-
-/* =====================================================
-   PESAN SUKSES / ERROR
-===================================================== */
-
-$pesanSukses = '';
-$pesanError  = '';
+$poin = floor($totalBelanja / 10000);
 
 /* =====================================================
    UPDATE PROFIL
@@ -383,36 +362,19 @@ if (
     $_SERVER['REQUEST_METHOD'] === 'POST' &&
     isset($_POST['update_profile'])
 ) {
-
-    $namaBaru =
-        trim(
-            $_POST['full_name']
-                ?? ''
-        );
-
-    $emailBaru =
-        trim(
-            $_POST['email']
-                ?? ''
-        );
+    $namaBaru = trim($_POST['full_name'] ?? '');
+    $emailBaru = trim($_POST['email'] ?? '');
 
     if ($namaBaru === '') {
-
-        $pesanError =
-            'Nama lengkap tidak boleh kosong.';
+        $pesanError = 'Nama lengkap tidak boleh kosong.';
     } else {
-
-        $stmtUpdate =
-            $conn->prepare("
-                UPDATE users
-                SET
-                    full_name = ?,
-                    email = ?
-                WHERE id = ?
-            ");
+        $stmtUpdate = $conn->prepare("
+            UPDATE users
+            SET full_name = ?, email = ?
+            WHERE id = ?
+        ");
 
         if ($stmtUpdate) {
-
             $stmtUpdate->bind_param(
                 "ssi",
                 $namaBaru,
@@ -421,32 +383,64 @@ if (
             );
 
             if ($stmtUpdate->execute()) {
+                $pesanSukses = 'Profil berhasil diperbarui.';
 
-                $pesanSukses =
-                    'Profil berhasil diperbarui.';
+                $user['full_name'] = $namaBaru;
+                $user['email'] = $emailBaru;
 
-                $user['full_name'] =
-                    $namaBaru;
-
-                $user['email'] =
-                    $emailBaru;
-
-                $namaUser =
-                    $namaBaru;
-
-                $avatarName =
-                    urlencode($namaUser);
+                $namaUser = $namaBaru;
+                $avatarName = urlencode($namaUser);
             } else {
-
-                $pesanError =
-                    'Profil gagal diperbarui.';
+                $pesanError = 'Profil gagal diperbarui.';
             }
 
             $stmtUpdate->close();
         } else {
+            $pesanError = 'Query update profil gagal.';
+        }
+    }
+}
 
-            $pesanError =
-                'Query update profil gagal.';
+/* =====================================================
+   UPDATE ALAMAT PENGIRIMAN
+===================================================== */
+
+if (
+    $_SERVER['REQUEST_METHOD'] === 'POST' &&
+    isset($_POST['update_address'])
+) {
+    $alamatBaru = trim($_POST['address'] ?? '');
+    $kotaBaru = trim($_POST['city'] ?? '');
+
+    if ($alamatBaru === '' || $kotaBaru === '') {
+        $pesanError = 'Alamat lengkap dan kota wajib diisi.';
+    } else {
+        $stmtAlamat = $conn->prepare("
+            UPDATE users
+            SET address = ?, city = ?
+            WHERE id = ?
+        ");
+
+        if ($stmtAlamat) {
+            $stmtAlamat->bind_param(
+                "ssi",
+                $alamatBaru,
+                $kotaBaru,
+                $userId
+            );
+
+            if ($stmtAlamat->execute()) {
+                $pesanSukses = 'Alamat pengiriman berhasil disimpan.';
+
+                $user['address'] = $alamatBaru;
+                $user['city'] = $kotaBaru;
+            } else {
+                $pesanError = 'Alamat pengiriman gagal disimpan.';
+            }
+
+            $stmtAlamat->close();
+        } else {
+            $pesanError = 'Query penyimpanan alamat gagal.';
         }
     }
 }
@@ -459,63 +453,34 @@ if (
     $_SERVER['REQUEST_METHOD'] === 'POST' &&
     isset($_POST['update_password'])
 ) {
-
-    $passwordLama =
-        $_POST['password_lama']
-        ?? '';
-
-    $passwordBaru =
-        $_POST['password_baru']
-        ?? '';
-
-    $konfirmasi =
-        $_POST['konfirmasi_password']
-        ?? '';
+    $passwordLama = $_POST['password_lama'] ?? '';
+    $passwordBaru = $_POST['password_baru'] ?? '';
+    $konfirmasi = $_POST['konfirmasi_password'] ?? '';
 
     if (
         $passwordLama === '' ||
         $passwordBaru === '' ||
         $konfirmasi === ''
     ) {
-
-        $pesanError =
-            'Semua kolom password wajib diisi.';
-    } elseif (
-        $passwordBaru !== $konfirmasi
-    ) {
-
-        $pesanError =
-            'Konfirmasi password tidak sama.';
-    } elseif (
-        strlen($passwordBaru) < 6
-    ) {
-
-        $pesanError =
-            'Password minimal 6 karakter.';
+        $pesanError = 'Semua kolom password wajib diisi.';
+    } elseif ($passwordBaru !== $konfirmasi) {
+        $pesanError = 'Konfirmasi password tidak sama.';
+    } elseif (strlen($passwordBaru) < 6) {
+        $pesanError = 'Password minimal 6 karakter.';
     } else {
-
-        $stmtPass =
-            $conn->prepare("
-                SELECT password
-                FROM users
-                WHERE id = ?
-                LIMIT 1
-            ");
+        $stmtPass = $conn->prepare("
+            SELECT password
+            FROM users
+            WHERE id = ?
+            LIMIT 1
+        ");
 
         if ($stmtPass) {
-
-            $stmtPass->bind_param(
-                "i",
-                $userId
-            );
-
+            $stmtPass->bind_param("i", $userId);
             $stmtPass->execute();
 
-            $resultPass =
-                $stmtPass->get_result();
-
-            $dataPass =
-                $resultPass->fetch_assoc();
+            $resultPass = $stmtPass->get_result();
+            $dataPass = $resultPass->fetch_assoc();
 
             $stmtPass->close();
 
@@ -526,22 +491,18 @@ if (
                     $dataPass['password']
                 )
             ) {
+                $passwordHash = password_hash(
+                    $passwordBaru,
+                    PASSWORD_DEFAULT
+                );
 
-                $passwordHash =
-                    password_hash(
-                        $passwordBaru,
-                        PASSWORD_DEFAULT
-                    );
-
-                $stmtChange =
-                    $conn->prepare("
-                        UPDATE users
-                        SET password = ?
-                        WHERE id = ?
-                    ");
+                $stmtChange = $conn->prepare("
+                    UPDATE users
+                    SET password = ?
+                    WHERE id = ?
+                ");
 
                 if ($stmtChange) {
-
                     $stmtChange->bind_param(
                         "si",
                         $passwordHash,
@@ -549,30 +510,20 @@ if (
                     );
 
                     if ($stmtChange->execute()) {
-
-                        $pesanSukses =
-                            'Password berhasil diubah.';
+                        $pesanSukses = 'Password berhasil diubah.';
                     } else {
-
-                        $pesanError =
-                            'Password gagal diubah.';
+                        $pesanError = 'Password gagal diubah.';
                     }
 
                     $stmtChange->close();
                 } else {
-
-                    $pesanError =
-                        'Query password gagal.';
+                    $pesanError = 'Query password gagal.';
                 }
             } else {
-
-                $pesanError =
-                    'Password lama tidak sesuai.';
+                $pesanError = 'Password lama tidak sesuai.';
             }
         } else {
-
-            $pesanError =
-                'Data password tidak dapat dibaca.';
+            $pesanError = 'Data password tidak dapat dibaca.';
         }
     }
 }
@@ -785,6 +736,39 @@ if (
 
             text-decoration: none;
 
+        }
+
+        /* =====================================================
+   ALAMAT PENGIRIMAN
+===================================================== */
+
+        .address-form textarea {
+            width: 100%;
+            padding: 1.2rem 1.4rem;
+            border: .1rem solid #ddd;
+            border-radius: 1rem;
+            outline: none;
+            font-family: inherit;
+            font-size: 1.3rem;
+            background: #fff;
+            resize: vertical;
+            transition: .2s ease;
+        }
+
+        .address-form textarea:focus {
+            border-color: var(--main-color);
+            box-shadow: 0 0 0 .3rem rgba(68, 51, 51, .07);
+        }
+
+        .address-info {
+            margin-top: 1.5rem;
+            padding: 1.4rem;
+            background: #f4f8f2;
+            border: .1rem solid #dce9d9;
+            border-radius: 1rem;
+            color: #527853;
+            font-size: 1.2rem;
+            line-height: 1.7;
         }
 
         /* =====================================================
@@ -2637,145 +2621,92 @@ if (
             }
 
         }
+
+        /* =====================================================
+   WISHLIST AKUN PELANGGAN
+===================================================== */
+
+        .wishlist-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .wishlist-item {
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background: #fff;
+            border: 1px solid #eee;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, .06);
+        }
+
+        .wishlist-item-image {
+            width: 100%;
+            height: 180px;
+            overflow: hidden;
+        }
+
+        .wishlist-item-image img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .wishlist-item-info {
+            padding: 16px;
+        }
+
+        .wishlist-item-info h3 {
+            font-size: 16px;
+            margin-bottom: 8px;
+            color: #443;
+        }
+
+        .wishlist-item-price {
+            color: #527853;
+            font-weight: 600;
+            font-size: 16px;
+        }
+
+        .wishlist-item-stock {
+            color: #777;
+            font-size: 13px;
+            margin: 8px 0 14px;
+        }
+
+        .wishlist-remove-btn {
+            border: none;
+            background: #a94442;
+            color: #fff;
+            padding: 9px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-family: inherit;
+            transition: .2s;
+        }
+
+        .wishlist-remove-btn:hover {
+            background: #873532;
+        }
+
+        @media (max-width: 480px) {
+            .wishlist-grid {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 
 </head>
 
 <body>
 
-    <!-- =====================================================
-     HEADER
-===================================================== -->
 
-    <header class="header">
 
-        <a
-            href="index.php"
-            class="logo">
+    <?php include __DIR__ . '/navbar.php'; ?>
 
-            <span class="toku-logo-text">
-                TOKU <span>COFFEE</span>
-            </span>
-
-        </a>
-
-        <nav class="navbar">
-
-            <a href="index.php">
-                beranda
-            </a>
-
-            <a href="index.php#menu">
-                menu
-            </a>
-
-            <a href="index.php#about">
-                tentang
-            </a>
-
-            <a href="index.php#footer">
-                kontak
-            </a>
-
-        </nav>
-
-        <div class="user-box">
-
-            <a
-                href="keranjang.php"
-                class="cart-link"
-                title="Keranjang Saya">
-
-                <i class="fas fa-shopping-bag"></i>
-
-                <span
-                    class="count"
-                    id="cartCount"
-                    style="<?= $jumlahKeranjang > 0 ? '' : 'display:none;' ?>">
-
-                    <?= $jumlahKeranjang ?>
-
-                </span>
-
-            </a>
-
-            <div class="user-info">
-
-                <!-- AVATAR -->
-
-                <div class="user-avatar-wrapper">
-
-                    <button
-                        type="button"
-                        class="user-profile-btn"
-                        id="userProfileBtn">
-
-                        <img
-                            src="https://ui-avatars.com/api/?name=<?= $avatarName ?>&background=443&color=fff"
-                            alt="Profil">
-
-                    </button>
-
-                    <!-- DROPDOWN -->
-
-                    <div
-                        class="user-dropdown"
-                        id="userDropdown">
-
-                        <a href="akun-pelanggan.php">
-
-                            <i class="fas fa-user"></i>
-
-                            Akun Saya
-
-                        </a>
-
-                        <a
-                            href="../login/logout.php"
-                            class="logout-link">
-
-                            <i class="fas fa-sign-out-alt"></i>
-
-                            Logout
-
-                        </a>
-
-                    </div>
-
-                </div>
-
-                <!-- DATA USER -->
-
-                <div class="user-data">
-
-                    <h4>
-                        <?= e($namaUser) ?>
-                    </h4>
-
-                    <a href="akun-pelanggan.php">
-
-                        <i class="fas fa-user"></i>
-
-                        Akun Saya
-
-                    </a>
-
-                </div>
-
-            </div>
-
-        </div>
-
-        <div
-            id="menu-btn"
-            class="fas fa-bars">
-        </div>
-
-    </header>
-
-    <!-- =====================================================
-     ACCOUNT
-===================================================== -->
 
     <section class="account-page">
 
@@ -3265,7 +3196,95 @@ if (
                 </form>
 
             </div>
+            <!-- =================================================
+     ALAMAT PENGIRIMAN
+================================================== -->
 
+            <div class="account-card" id="alamat">
+
+                <div class="card-title">
+
+                    <div class="card-title-icon">
+                        <i class="fas fa-location-dot"></i>
+                    </div>
+
+                    <div>
+                        <h2>Alamat Pengiriman</h2>
+                        <p>
+                            Simpan alamat agar otomatis terisi saat checkout.
+                        </p>
+                    </div>
+
+                </div>
+
+                <form method="POST" class="address-form">
+
+                    <div class="form-grid">
+
+                        <div class="form-group">
+
+                            <label>Nama Penerima</label>
+
+                            <input
+                                type="text"
+                                value="<?= e($user['full_name'] ?? '') ?>"
+                                readonly>
+
+                        </div>
+
+                        <div class="form-group">
+
+                            <label>Kota / Kabupaten</label>
+
+                            <input
+                                type="text"
+                                name="city"
+                                value="<?= e($user['city'] ?? '') ?>"
+                                placeholder="Contoh: Bogor"
+                                required>
+
+                        </div>
+
+                    </div>
+
+                    <div class="form-group" style="margin-top:1.5rem;">
+
+                        <label>Alamat Lengkap</label>
+
+                        <textarea
+                            name="address"
+                            rows="4"
+                            placeholder="Masukkan nama jalan, nomor rumah, RT/RW, kelurahan, kecamatan, dan kode pos"
+                            required><?= e($user['address'] ?? '') ?></textarea>
+
+                    </div>
+
+                    <div class="address-info">
+
+                        <i class="fas fa-circle-info"></i>
+
+                        Alamat yang disimpan akan digunakan sebagai alamat
+                        pengiriman utama saat melakukan checkout.
+
+                    </div>
+
+                    <div class="form-actions">
+
+                        <button
+                            type="submit"
+                            name="update_address"
+                            class="account-btn">
+
+                            <i class="fas fa-save"></i>
+                            Simpan Alamat
+
+                        </button>
+
+                    </div>
+
+                </form>
+
+            </div>
             <!-- PASSWORD -->
 
             <div
@@ -3707,6 +3726,8 @@ if (
 
             <!-- WISHLIST -->
 
+            <!-- WISHLIST -->
+
             <div
                 class="account-card full"
                 id="wishlist">
@@ -3714,51 +3735,107 @@ if (
                 <div class="card-title">
 
                     <div class="card-title-icon">
-
-                        <i class="far fa-heart"></i>
-
+                        <i class="fas fa-heart"></i>
                     </div>
 
                     <div>
-
-                        <h2>
-                            Wishlist
-                        </h2>
-
+                        <h2>Wishlist Saya</h2>
                         <p>
-                            Produk favorit kamu
+                            <?= $totalWishlist ?> produk tersimpan
+                            sebagai favorit kamu
                         </p>
-
                     </div>
 
                 </div>
 
-                <div class="empty-box">
+                <?php if (empty($wishlistItems)): ?>
 
-                    <i class="far fa-heart"></i>
+                    <div class="empty-box">
 
-                    <h3>
-                        Wishlist
-                    </h3>
+                        <i class="far fa-heart"></i>
 
-                    <p>
+                        <h3>Wishlist masih kosong</h3>
 
-                        Produk favorit pelanggan
-                        dapat ditampilkan di sini.
+                        <p>
+                            Belum ada produk favorit yang kamu simpan.
+                            Yuk, temukan menu favoritmu di Toku Coffee.
+                        </p>
 
-                    </p>
+                        <a
+                            href="index.php"
+                            class="account-btn account-btn-light">
 
-                    <a
-                        href="produk.php"
-                        class="account-btn account-btn-light">
+                            <i class="fas fa-mug-hot"></i>
+                            Lihat Menu
 
-                        <i class="fas fa-mug-hot"></i>
+                        </a>
 
-                        Lihat Menu
+                    </div>
 
-                    </a>
+                <?php else: ?>
 
-                </div>
+                    <div class="wishlist-grid">
+
+                        <?php foreach ($wishlistItems as $item): ?>
+
+                            <div class="wishlist-item">
+
+                                <div class="wishlist-item-image">
+                                    <img
+                                        src="../upload/<?= e(basename($item['gambar'])) ?>"
+                                        alt="<?= e($item['nama_produk']) ?>"
+                                        onerror="this.onerror=null; this.src='../upload/toku-americano.png';">
+                                </div>
+
+                                <div class="wishlist-item-info">
+
+                                    <h3>
+                                        <?= e($item['nama_produk']) ?>
+                                    </h3>
+
+                                    <p class="wishlist-item-price">
+                                        <?= rupiah($item['harga']) ?>
+                                    </p>
+
+                                    <p class="wishlist-item-stock">
+                                        <?= (int)$item['stok'] > 0
+                                            ? 'Stok tersedia: ' . (int)$item['stok']
+                                            : 'Stok sedang habis' ?>
+                                    </p>
+
+                                    <form method="POST" action="akun-pelanggan.php#wishlist">
+
+                                        <input
+                                            type="hidden"
+                                            name="wishlist_action"
+                                            value="hapus">
+
+                                        <input
+                                            type="hidden"
+                                            name="produk_id"
+                                            value="<?= (int)$item['produk_id'] ?>">
+
+                                        <button
+                                            type="submit"
+                                            class="wishlist-remove-btn"
+                                            onclick="return confirm('Hapus produk ini dari Wishlist?')">
+
+                                            <i class="fas fa-trash-alt"></i>
+                                            Hapus
+
+                                        </button>
+
+                                    </form>
+
+                                </div>
+
+                            </div>
+
+                        <?php endforeach; ?>
+
+                    </div>
+
+                <?php endif; ?>
 
             </div>
 
@@ -3994,68 +4071,6 @@ if (
     </section>
 
     <script>
-        document.addEventListener(
-            'DOMContentLoaded',
-            function() {
-
-                const profileBtn =
-                    document.getElementById(
-                        'userProfileBtn'
-                    );
-
-                const dropdown =
-                    document.getElementById(
-                        'userDropdown'
-                    );
-
-                if (
-                    profileBtn &&
-                    dropdown
-                ) {
-
-                    profileBtn.addEventListener(
-                        'click',
-                        function(e) {
-
-                            e.stopPropagation();
-
-                            dropdown.classList.toggle(
-                                'active'
-                            );
-
-                        }
-                    );
-
-                    document.addEventListener(
-                        'click',
-                        function() {
-
-                            dropdown.classList.remove(
-                                'active'
-                            );
-
-                        }
-                    );
-
-                    dropdown.addEventListener(
-                        'click',
-                        function(e) {
-
-                            e.stopPropagation();
-
-                        }
-                    );
-                }
-
-            }
-        );
-    </script>
-
-    <!-- =====================================================
-     JAVASCRIPT
-===================================================== -->
-
-    <script>
         /* =====================================================
            MODAL BATAL PESANAN
         ===================================================== */
@@ -4111,8 +4126,6 @@ if (
                 '';
         }
 
-        /* Klik area gelap untuk menutup */
-
         document.addEventListener(
             'click',
             function(event) {
@@ -4137,7 +4150,6 @@ if (
             }
         );
 
-        /* Tombol ESC untuk menutup */
 
         document.addEventListener(
             'keydown',
@@ -4155,74 +4167,6 @@ if (
         );
     </script>
 
-    <script>
-        const menuBtn =
-            document.querySelector(
-                '#menu-btn'
-            );
-
-        const navbar =
-            document.querySelector(
-                '.navbar'
-            );
-
-        if (
-            menuBtn &&
-            navbar
-        ) {
-
-            menuBtn.onclick = () => {
-
-                navbar.classList.toggle(
-                    'active'
-                );
-
-                menuBtn.classList.toggle(
-                    'fa-times'
-                );
-
-            };
-
-            window.addEventListener(
-                'scroll',
-                () => {
-
-                    navbar.classList.remove(
-                        'active'
-                    );
-
-                    menuBtn.classList.remove(
-                        'fa-times'
-                    );
-
-                }
-            );
-
-            document.querySelectorAll(
-                '.navbar a'
-            ).forEach(
-                link => {
-
-                    link.addEventListener(
-                        'click',
-                        () => {
-
-                            navbar.classList.remove(
-                                'active'
-                            );
-
-                            menuBtn.classList.remove(
-                                'fa-times'
-                            );
-
-                        }
-                    );
-
-                }
-            );
-
-        }
-    </script>
 
 </body>
 

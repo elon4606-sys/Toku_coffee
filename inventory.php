@@ -3651,6 +3651,10 @@ $totalInventoryRows =
             <i class="fas fa-truck-fast"></i>
             Pengiriman
         </a>
+        <a href="returns.php">
+            <i class="fas fa-rotate-left"></i>
+            Retur &amp; Penukaran
+        </a>
 
         <!-- MANAJEMEN -->
 
@@ -3698,6 +3702,22 @@ $totalInventoryRows =
 
             Laporan
 
+        </a>
+        <a href="laporan_keuangan.php">
+            <i class="fas fa-scale-balanced"></i>
+            Laporan Keuangan
+        </a>
+        <a href="crm.php">
+            <i class="fas fa-address-book"></i>
+            CRM
+        </a>
+        <a href="analitik.php">
+            <i class="fas fa-chart-line"></i>
+            Analitik
+        </a>
+        <a href="blog_admin.php">
+            <i class="fas fa-newspaper"></i>
+            Blog
         </a>
 
 

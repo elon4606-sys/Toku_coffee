@@ -472,9 +472,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 
-/* =========================================================
-   PATH FOTO
-========================================================= */
 $fotoProduk = trim($product['gambar'] ?? '');
 
 if (!empty($fotoProduk)) {
@@ -2010,6 +2007,22 @@ if (!empty($fotoProduk)) {
             Laporan
 
         </a>
+        <a href="../laporan_keuangan.php">
+            <i class="fas fa-scale-balanced"></i>
+            Laporan Keuangan
+        </a>
+        <a href="../crm.php">
+            <i class="fas fa-address-book"></i>
+            CRM
+        </a>
+        <a href="../analitik.php">
+            <i class="fas fa-chart-line"></i>
+            Analitik
+        </a>
+        <a href="../blog_admin.php">
+            <i class="fas fa-newspaper"></i>
+            Blog
+        </a>
 
 
         <div
@@ -2153,16 +2166,10 @@ if (!empty($fotoProduk)) {
             <?php endif; ?>
 
 
-            <!-- =================================================
-             EDIT CONTAINER
-        ================================================= -->
 
             <div class="edit-container">
 
 
-                <!-- =================================================
-                 IMAGE PANEL
-            ================================================= -->
 
                 <section class="image-panel">
 
@@ -2246,10 +2253,6 @@ if (!empty($fotoProduk)) {
 
                 </section>
 
-
-                <!-- =================================================
-                 FORM PANEL
-            ================================================= -->
 
                 <section class="form-panel">
 
@@ -2450,7 +2453,7 @@ if (!empty($fotoProduk)) {
                             </div>
 
 
-                            <!-- STOK -->
+
 
                             <div class="form-group">
 
@@ -2466,8 +2469,6 @@ if (!empty($fotoProduk)) {
 
                             </div>
 
-
-                            <!-- STOK MINIMUM -->
 
                             <div class="form-group">
 
@@ -2527,7 +2528,7 @@ if (!empty($fotoProduk)) {
                             </div>
 
 
-                            <!-- STATUS -->
+
 
                             <div class="form-group">
 
@@ -2562,8 +2563,6 @@ if (!empty($fotoProduk)) {
 
                             </div>
 
-
-                            <!-- FOTO -->
 
                             <div class="form-group full">
 
@@ -2604,7 +2603,6 @@ if (!empty($fotoProduk)) {
                         </div>
 
 
-                        <!-- FORM ACTION -->
 
                         <div class="form-actions">
 

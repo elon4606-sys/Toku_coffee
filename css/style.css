@@ -549,3 +549,10 @@ section {
     width: 100%;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .toku-shared-header .navbar,
+  .toku-shared-header .user-dropdown,
+  .toku-shared-header .cart-link {
+    transition: none !important;
+  }
+}

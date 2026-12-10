@@ -1,15 +1,5 @@
 <?php
 
-/* =====================================================
-   FITUR SALES - PROMO & IKLAN PRODUK (SISI PELANGGAN)
-   -----------------------------------------------------
-   Di-include dari pelanggan/index.php, tepat di samping
-   tombol keranjang. Berkas ini memakai variabel yang
-   sudah ada di index.php:
-     - $promoList  (daftar promo)
-     - $produkMenu (produk yang dijual)
-   Tidak mengubah database maupun berkas lain.
-===================================================== */
 
 $salesPromoList = (isset($promoList) && is_array($promoList))
     ? $promoList
@@ -906,7 +896,7 @@ $salesLainnya = array_slice($salesIklan, 1);
 
                 tombol.disabled = true;
 
-                fetch(window.location.href, {
+                fetch('index.php', {
                         method: 'POST',
                         body: data,
                         headers: {

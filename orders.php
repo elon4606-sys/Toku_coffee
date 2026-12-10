@@ -163,6 +163,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($stmt->execute()) {
 
+                /* Integrasi inventaris & keuangan otomatis */
+                if (function_exists('ftSetelahStatusPesanan')) {
+                    ftSetelahStatusPesanan($conn, $pesananId, $statusBaru);
+                }
+
                 header("Location: orders.php?success=Status pesanan berhasil diperbarui");
                 exit;
             } else {
@@ -2171,6 +2176,10 @@ $errorMessage = $_GET['error'] ?? '';
             <i class="fas fa-truck-fast"></i>
             Pengiriman
         </a>
+        <a href="returns.php">
+            <i class="fas fa-rotate-left"></i>
+            Retur &amp; Penukaran
+        </a>
 
         <div
             class="menu-title"
@@ -2215,6 +2224,22 @@ $errorMessage = $_GET['error'] ?? '';
             Laporan
 
         </a>
+        <a href="laporan_keuangan.php">
+            <i class="fas fa-scale-balanced"></i>
+            Laporan Keuangan
+        </a>
+        <a href="crm.php">
+            <i class="fas fa-address-book"></i>
+            CRM
+        </a>
+        <a href="analitik.php">
+            <i class="fas fa-chart-line"></i>
+            Analitik
+        </a>
+        <a href="blog_admin.php">
+            <i class="fas fa-newspaper"></i>
+            Blog
+        </a>
 
 
         <div
@@ -2233,7 +2258,6 @@ $errorMessage = $_GET['error'] ?? '';
             Pengaturan
 
         </a>
-        <!-- LOGOUT -->
 
         <div
             class="menu-title"
@@ -2333,10 +2357,6 @@ $errorMessage = $_GET['error'] ?? '';
         </header>
 
 
-        <!-- =====================================================
-         CONTENT
-    ===================================================== -->
-
         <section class="content">
 
 
@@ -2385,9 +2405,6 @@ $errorMessage = $_GET['error'] ?? '';
             </div>
 
 
-            <!-- =================================================
-             STATISTICS
-        ================================================= -->
 
             <div class="stats">
 
@@ -2531,9 +2548,6 @@ $errorMessage = $_GET['error'] ?? '';
             </div>
 
 
-            <!-- =================================================
-             PESANAN
-        ================================================= -->
 
             <section class="panel">
 
@@ -2886,10 +2900,6 @@ $errorMessage = $_GET['error'] ?? '';
     </main>
 
 
-    <!-- =====================================================
-     MODAL DETAIL
-===================================================== -->
-
     <div
         class="modal"
         id="detailModal">
@@ -3032,9 +3042,6 @@ $errorMessage = $_GET['error'] ?? '';
     </div>
 
 
-    <!-- =====================================================
-     MODAL STATUS
-===================================================== -->
 
     <div
         class="modal"
@@ -3166,15 +3173,7 @@ $errorMessage = $_GET['error'] ?? '';
     </div>
 
 
-    <!-- =====================================================
-     JAVASCRIPT
-===================================================== -->
-
     <script>
-        /* =====================================================
-   MOBILE SIDEBAR
-===================================================== */
-
         const menuBtn =
             document.getElementById('menu-btn');
 
@@ -3195,10 +3194,6 @@ $errorMessage = $_GET['error'] ?? '';
             }
         );
 
-
-        /* =====================================================
-           TUTUP SIDEBAR SAAT MENU DIKLIK
-        ===================================================== */
 
         document
             .querySelectorAll('.sidebar a')
@@ -3230,9 +3225,6 @@ $errorMessage = $_GET['error'] ?? '';
             });
 
 
-        /* =====================================================
-           CLOSE SIDEBAR KETIKA KLIK DI LUAR
-        ===================================================== */
 
         document.addEventListener(
             'click',
@@ -3263,9 +3255,6 @@ $errorMessage = $_GET['error'] ?? '';
         );
 
 
-        /* =====================================================
-           DETAIL PESANAN
-        ===================================================== */
 
         function showOrder(order) {
 
@@ -3332,10 +3321,6 @@ $errorMessage = $_GET['error'] ?? '';
         }
 
 
-        /* =====================================================
-           UBAH STATUS
-        ===================================================== */
-
         function showStatus(order) {
 
             document.getElementById(
@@ -3363,9 +3348,6 @@ $errorMessage = $_GET['error'] ?? '';
         }
 
 
-        /* =====================================================
-           CLOSE MODAL
-        ===================================================== */
 
         function closeModal(id) {
 
@@ -3375,10 +3357,6 @@ $errorMessage = $_GET['error'] ?? '';
 
         }
 
-
-        /* =====================================================
-           KLIK AREA LUAR MODAL
-        ===================================================== */
 
         document
             .querySelectorAll('.modal')

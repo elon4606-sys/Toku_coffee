@@ -216,6 +216,11 @@ if ($affectedRows <= 0) {
    BERHASIL
 ========================================================= */
 
+/* Integrasi inventaris & keuangan: kembalikan stok, sinkronkan jurnal */
+if (function_exists('ftSetelahStatusPesanan')) {
+    ftSetelahStatusPesanan($conn, $pesananId, 'Dibatalkan');
+}
+
 header(
     "Location: akun-pelanggan.php?success=pesanan_dibatalkan"
 );

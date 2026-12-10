@@ -955,13 +955,13 @@
 
                                 Saya menyetujui
 
-                                <a href="#">
+                                <a href="../pelanggan/syarat-ketentuan.php" target="_blank">
                                     Syarat & Ketentuan
                                 </a>
 
                                 dan
 
-                                <a href="#">
+                                <a href="../pelanggan/kebijakan-privasi.php" target="_blank">
                                     Kebijakan Privasi
                                 </a>
 

@@ -599,6 +599,11 @@ if (
 
                 $stmtDetail->close();
 
+                /* Integrasi inventaris: potong stok pesanan COD */
+                if (function_exists('ftPotongStokPenjualan')) {
+                    ftPotongStokPenjualan($conn, (int)$pesananId);
+                }
+
                 /* COMMIT */
 
                 $conn->commit();
@@ -2311,88 +2316,7 @@ if (
 </head>
 
 <body>
-
-    <!-- ======================================================
-         HEADER
-    ======================================================= -->
-
-    <header class="header">
-
-        <a href="index.php" class="logo">
-            <span class="toku-logo-text">
-                TOKU <span>COFFEE</span>
-            </span>
-        </a>
-
-        <nav class="navbar">
-            <a href="index.php">Beranda</a>
-            <a href="index.php#menu">Menu</a>
-            <a href="index.php#about">Tentang</a>
-            <a href="index.php#footer">Kontak</a>
-        </nav>
-
-        <div class="user-box">
-
-            <a href="keranjang.php" class="cart-link" title="Keranjang Saya">
-                <i class="fas fa-shopping-bag"></i>
-
-                <span
-                    class="count"
-                    id="cartCount"
-                    style="<?= $jumlahKeranjang > 0 ? '' : 'display:none;' ?>">
-                    <?= $jumlahKeranjang ?>
-                </span>
-            </a>
-
-            <div class="user-info">
-
-                <div class="user-avatar-wrapper">
-
-                    <button
-                        type="button"
-                        class="user-profile-btn"
-                        id="userProfileBtn">
-
-                        <img
-                            src="https://ui-avatars.com/api/?name=<?= $avatarName ?>&background=443&color=fff"
-                            alt="Profil">
-                    </button>
-
-                    <div class="user-dropdown" id="userDropdown">
-
-                        <a href="akun-pelanggan.php">
-                            <i class="fas fa-user"></i>
-                            Akun Saya
-                        </a>
-
-                        <a href="../login/logout.php" class="logout-link">
-                            <i class="fas fa-sign-out-alt"></i>
-                            Logout
-                        </a>
-
-                    </div>
-
-                </div>
-
-                <div class="user-data">
-                    <h4><?= e($namaUser) ?></h4>
-
-                    <a href="akun-pelanggan.php">
-                        <i class="fas fa-user"></i>
-                        Akun Saya
-                    </a>
-                </div>
-
-            </div>
-        </div>
-
-        <div id="menu-btn" class="fas fa-bars"></div>
-
-    </header>
-
-    <!-- ======================================================
-         HERO
-    ======================================================= -->
+    <?php include __DIR__ . '/navbar.php'; ?>
 
     <section class="checkout-hero">
 
@@ -3034,71 +2958,12 @@ if (
 
     </section>
 
-    <!-- ======================================================
-         USER DROPDOWN
-    ======================================================= -->
 
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
-
-            const profileBtn = document.getElementById('userProfileBtn');
-            const dropdown = document.getElementById('userDropdown');
-
-            if (profileBtn && dropdown) {
-
-                profileBtn.addEventListener('click', function(e) {
-                    e.stopPropagation();
-                    dropdown.classList.toggle('active');
-                });
-
-                document.addEventListener('click', function() {
-                    dropdown.classList.remove('active');
-                });
-
-                dropdown.addEventListener('click', function(e) {
-                    e.stopPropagation();
-                });
-            }
-
-        });
-    </script>
-
-    <!-- ======================================================
-         CHECKOUT JAVASCRIPT
-    ======================================================= -->
-
-    <script>
-        /* =====================================================
-           MOBILE MENU
-        ===================================================== */
-
-        const menuBtn = document.querySelector('#menu-btn');
-        const navbar = document.querySelector('.navbar');
-
-        if (menuBtn && navbar) {
-
-            menuBtn.onclick = () => {
-                navbar.classList.toggle('active');
-                menuBtn.classList.toggle('fa-times');
-            };
-
-            window.addEventListener('scroll', () => {
-                navbar.classList.remove('active');
-                menuBtn.classList.remove('fa-times');
-            });
-        }
-
-        /* =====================================================
-           FORMAT RUPIAH
-        ===================================================== */
-
         function formatRupiah(angka) {
             return 'Rp ' + Number(angka).toLocaleString('id-ID');
         }
 
-        /* =====================================================
-           TOGGLE TAKE AWAY / DELIVERY
-        ===================================================== */
 
         function toggleOrderType() {
 
@@ -3147,7 +3012,6 @@ if (
             const totalSekarang =
                 subtotalSetelahPromo + ongkirSekarang;
 
-            /* UPDATE TAMPILAN PILIHAN */
 
             document.querySelectorAll('.order-type-option').forEach(el => {
                 el.classList.remove('selected');

@@ -1359,20 +1359,6 @@ if (isset($successMessages[$success])) {
                 </div>
 
 
-                <!-- =================================================
-                 GOOGLE
-            ================================================== -->
-
-                <button
-                    type="button"
-                    class="btn-google"
-                    onclick="googleLogin()">
-
-                    <i class="fab fa-google"></i>
-
-                    Login Dengan Google
-
-                </button>
 
 
                 <!-- =================================================

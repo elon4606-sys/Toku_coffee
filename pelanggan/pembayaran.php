@@ -2,6 +2,7 @@
 
 require_once "../config/koneksi.php";
 require_once "../config/session.php";
+require_once "../config/midtrans.php";
 
 if (file_exists("../config/notifikasi.php")) {
     require_once "../config/notifikasi.php";
@@ -239,6 +240,7 @@ $sqlProduk = "
         p.id,
         p.nama_produk,
         p.harga,
+        p.stok,
         p.gambar,
         p.deskripsi,
         p.status,
@@ -448,9 +450,6 @@ $diskonPromo = min(
     $subtotal
 );
 
-/* =========================================================
-   TOTAL
-========================================================= */
 
 $totalSetelahDiskon =
     max(
@@ -460,10 +459,8 @@ $totalSetelahDiskon =
 
 $totalBayar =
     $totalSetelahDiskon + $ongkir;
+$totalBayar = (float) round($totalBayar);
 
-/* =========================================================
-   INVOICE
-========================================================= */
 
 $invoice = trim(
     $checkout['invoice'] ?? ''
@@ -492,9 +489,6 @@ if ($invoice === '') {
 
 $errorPembayaran = '';
 
-/* =========================================================
-   PROSES KONFIRMASI
-========================================================= */
 
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST' &&
@@ -529,41 +523,52 @@ if (
 
         try {
 
-            /* =============================================
-               TRANSAKSI
-            ============================================= */
-
             $conn->begin_transaction();
 
-            /* =============================================
-               INSERT PESANAN
-            ============================================= */
+            $stmtCekStok = $conn->prepare("
+                SELECT stok
+                FROM produk
+                WHERE id = ?
+                AND status = 'aktif'
+                FOR UPDATE
+            ");
+
+            if (!$stmtCekStok) {
+                throw new Exception('Gagal memeriksa stok produk.');
+            }
+
+            foreach ($produkCheckout as $produk) {
+
+                $produkId = (int) $produk['id'];
+                $jumlahProduk = (int) $produk['qty'];
+
+                $stmtCekStok->bind_param("i", $produkId);
+                $stmtCekStok->execute();
+
+                $resultStok = $stmtCekStok->get_result();
+                $dataStok = $resultStok->fetch_assoc();
+
+                if (!$dataStok) {
+                    throw new Exception(
+                        'Produk ' . $produk['nama_produk'] . ' tidak tersedia.'
+                    );
+                }
+
+                if ((int) $dataStok['stok'] < $jumlahProduk) {
+                    throw new Exception(
+                        'Stok ' . $produk['nama_produk'] .
+                            ' tidak mencukupi. Stok tersedia: ' .
+                            (int) $dataStok['stok']
+                    );
+                }
+            }
+
+            $stmtCekStok->close();
 
             $sqlPesanan = "
-                INSERT INTO pesanan
-                (
-                    user_id,
-                    invoice,
-                    total,
-                    metode_pembayaran,
-                    tipe_pesanan,
-                    kota,
-                    alamat_pengiriman,
-                    ongkir,
-                    status
-                )
-                VALUES
-                (
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    'Menunggu'
-                )
+               INSERT INTO pesanan
+                (user_id, invoice, total, metode_pembayaran, tipe_pesanan, kota, alamat_pengiriman, ongkir, status, status_pembayaran)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu', 'Menunggu')
             ";
 
             $stmtPesanan =
@@ -591,80 +596,95 @@ if (
                 $ongkir
             );
 
-            if (
-                !$stmtPesanan->execute()
-            ) {
-
+            if (!$stmtPesanan->execute()) {
                 throw new Exception(
                     'Gagal menyimpan pesanan: ' .
                         $stmtPesanan->error
                 );
             }
 
-            $pesananId =
-                (int) $conn->insert_id;
+
+
+            $pesananId = (int) $conn->insert_id;
 
             $stmtPesanan->close();
 
-            /* =============================================
-               DETAIL PESANAN
-            ============================================= */
+
+            $sqlPembayaran = "
+    INSERT INTO pembayaran
+    (
+        pesanan_id,
+        metode_pembayaran,
+        jumlah,
+        status
+    )
+    VALUES (?, ?, ?, 'Menunggu')
+";
+
+            $stmtPembayaran = $conn->prepare($sqlPembayaran);
+
+            if (!$stmtPembayaran) {
+                throw new Exception(
+                    'Gagal menyiapkan data pembayaran: ' .
+                        $conn->error
+                );
+            }
+
+            $stmtPembayaran->bind_param(
+                "isd",
+                $pesananId,
+                $metodePembayaran,
+                $totalBayar
+            );
+
+            if (!$stmtPembayaran->execute()) {
+                throw new Exception(
+                    'Gagal menyimpan data pembayaran: ' .
+                        $stmtPembayaran->error
+                );
+            }
+
+            $stmtPembayaran->close();
 
             $sqlDetail = "
-                INSERT INTO detail_pesanan
-                (
-                    pesanan_id,
-                    produk_id,
-                    jumlah,
-                    harga
-                )
-                VALUES
-                (
-                    ?,
-                    ?,
-                    ?,
-                    ?
-                )
-            ";
+    INSERT INTO detail_pesanan
+    (
+        pesanan_id,
+        produk_id,
+        jumlah,
+        harga,
+        subtotal
+    )
+    VALUES (?, ?, ?, ?, ?)
+";
 
-            $stmtDetail =
-                $conn->prepare(
-                    $sqlDetail
-                );
+            $stmtDetail = $conn->prepare($sqlDetail);
 
             if (!$stmtDetail) {
-
                 throw new Exception(
                     'Gagal menyiapkan detail pesanan: ' .
                         $conn->error
                 );
             }
 
-            foreach (
-                $produkCheckout as $produk
-            ) {
+            foreach ($produkCheckout as $produk) {
 
-                $produkId =
-                    (int) $produk['id'];
+                $produkId = (int) $produk['id'];
+                $jumlahProduk = (int) $produk['qty'];
+                $hargaProduk = (float) $produk['harga'];
 
-                $jumlahProduk =
-                    (int) $produk['qty'];
-
-                $hargaProduk =
-                    (float) $produk['harga'];
+                $subtotalProduk = $hargaProduk * $jumlahProduk;
 
                 $stmtDetail->bind_param(
-                    "iiid",
+                    "iiidd",
                     $pesananId,
                     $produkId,
                     $jumlahProduk,
-                    $hargaProduk
+                    $hargaProduk,
+                    $subtotalProduk
                 );
 
-                if (
-                    !$stmtDetail->execute()
-                ) {
-
+                if (!$stmtDetail->execute()) {
                     throw new Exception(
                         'Gagal menyimpan detail pesanan: ' .
                             $stmtDetail->error
@@ -674,76 +694,117 @@ if (
 
             $stmtDetail->close();
 
-            /* =============================================
-               COMMIT
-            ============================================= */
+            $stmtKurangiStok = $conn->prepare("
+    UPDATE produk
+    SET stok = stok - ?
+    WHERE id = ?
+      AND stok >= ?
+");
+
+            if (!$stmtKurangiStok) {
+                throw new Exception('Gagal menyiapkan pengurangan stok.');
+            }
+
+            foreach ($produkCheckout as $produk) {
+
+                $produkId = (int) $produk['id'];
+                $jumlahProduk = (int) $produk['qty'];
+
+                $stmtKurangiStok->bind_param(
+                    "iii",
+                    $jumlahProduk,
+                    $produkId,
+                    $jumlahProduk
+                );
+
+                if (!$stmtKurangiStok->execute()) {
+                    throw new Exception('Gagal mengurangi stok produk.');
+                }
+
+                if ($stmtKurangiStok->affected_rows !== 1) {
+                    throw new Exception(
+                        'Stok ' . $produk['nama_produk'] .
+                            ' tidak mencukupi.'
+                    );
+                }
+            }
+
+            $stmtKurangiStok->close();
+
+            /* Integrasi inventaris: sinkronkan tabel inventory & mutasi_stok */
+            if (function_exists('ftInventoryKeluar')) {
+                ftInventoryKeluar($conn, $pesananId);
+            }
+
+            $grossAmount = (int) round($totalBayar);
+
+            if ($grossAmount <= 0) {
+                throw new Exception('Total pembayaran tidak valid.');
+            }
+
+            $paramsMidtrans = [
+
+                'transaction_details' => [
+                    'order_id' => $invoice,
+                    'gross_amount' => $grossAmount
+                ],
+
+                'customer_details' => [
+                    'first_name' => $nama,
+                    'email' => $email,
+                    'phone' => $telepon
+                ]
+            ];
+
+            $snapResponse = \Midtrans\Snap::createTransaction(
+                $paramsMidtrans
+            );
+
+            $snapToken = $snapResponse->token ?? '';
+            $snapRedirectUrl = $snapResponse->redirect_url ?? '';
+
+            if (
+                empty($snapToken) ||
+                empty($snapRedirectUrl)
+            ) {
+                throw new Exception(
+                    'Midtrans gagal membuat halaman pembayaran.'
+                );
+            }
+
+            $stmtSnap = $conn->prepare("
+    UPDATE pesanan
+    SET snap_token = ?,
+        snap_redirect_url = ?
+    WHERE id = ?
+");
+
+            if (!$stmtSnap) {
+                throw new Exception(
+                    'Gagal menyiapkan penyimpanan token Midtrans.'
+                );
+            }
+
+            $stmtSnap->bind_param(
+                "ssi",
+                $snapToken,
+                $snapRedirectUrl,
+                $pesananId
+            );
+
+            if (!$stmtSnap->execute()) {
+                throw new Exception(
+                    'Gagal menyimpan token pembayaran.'
+                );
+            }
+
+            $stmtSnap->close();
+
 
             $conn->commit();
 
-            /* =============================================
-               SIMPAN PESANAN TERAKHIR
-            ============================================= */
-
-            $_SESSION['pesanan_terakhir'] = [
-
-                'pesanan_id' =>
-                $pesananId,
-
-                'invoice' =>
-                $invoice,
-
-                'nama' =>
-                $nama,
-
-                'email' =>
-                $email,
-
-                'telepon' =>
-                $telepon,
-
-                'kota' =>
-                $kota,
-
-                'alamat' =>
-                $alamat,
-
-                'tipe_pesanan' =>
-                $tipePesanan,
-
-                'ongkir' =>
-                $ongkir,
-
-                'metode_pembayaran' =>
-                $metodePembayaran,
-
-                'subtotal' =>
-                $subtotal,
-
-                'kode_promo' =>
-                $kodePromo,
-
-                'nama_promo' =>
-                $namaPromo,
-
-                'diskon_promo' =>
-                $diskonPromo,
-
-                'total' =>
-                $totalBayar,
-
-                'tanggal' =>
-                date('Y-m-d H:i:s')
-            ];
-
-            /* =============================================
-               KOSONGKAN CART
-            ============================================= */
-
             $_SESSION['keranjang'] = [];
 
-            /* =============================================
-               HAPUS CHECKOUT
-            ============================================= */
 
             unset(
                 $_SESSION['checkout']
@@ -754,16 +815,7 @@ if (
                 $_SESSION['promo_name'],
                 $_SESSION['promo_discount']
             );
-
-            /* =============================================
-               KE DETAIL PESANAN
-            ============================================= */
-
-            header(
-                "Location: detail-pesanan.php?id=" .
-                    $pesananId
-            );
-
+            header("Location: " . $snapRedirectUrl);
             exit;
         } catch (Throwable $e) {
 
@@ -1410,67 +1462,61 @@ if (
 
                     <?php endif; ?>
 
-                    <!-- QRIS -->
-                    <?php if ($metodePembayaran === 'QRIS'): ?>
 
-                        <div class="qris-box">
+                    <div class="qris-box">
 
-                            <div class="qris-icon">
-                                <i class="fas fa-qrcode"></i>
+                        <div class="qris-icon">
+                            <i class="fas fa-shield-alt"></i>
+                        </div>
+
+                        <h3>Pembayaran Aman dengan Midtrans</h3>
+
+                        <p>
+                            Pembayaran pesanan Toku Coffee diproses melalui
+                            Midtrans. Kamu dapat memilih metode pembayaran
+                            yang tersedia pada halaman pembayaran berikutnya.
+                        </p>
+
+                        <div class="qris-code">
+
+                            <h4>METODE PEMBAYARAN</h4>
+
+                            <div style="
+            display:flex;
+            justify-content:center;
+            flex-wrap:wrap;
+            gap:12px;
+            margin:18px 0;
+        ">
+
+                                <span><i class="fas fa-qrcode"></i> QRIS</span>
+                                <span><i class="fas fa-building-columns"></i> Transfer Bank</span>
+                                <span><i class="fas fa-wallet"></i> E-Wallet</span>
+
                             </div>
 
-                            <h3>QRIS</h3>
+                            <div class="qris-nominal">
 
-                            <p>
-                                Silakan lakukan pembayaran
-                                menggunakan QRIS Toku Coffee.
-                            </p>
+                                <small>Total Pembayaran</small>
 
-                            <div class="qris-code">
+                                <h2>
+                                    Rp <?= number_format(
+                                            $totalBayar,
+                                            0,
+                                            ',',
+                                            '.'
+                                        ) ?>
+                                </h2>
 
-                                <h4>QRIS TOKU COFFEE</h4>
-
-                                <div class="qris-nominal">
-
-                                    <small>Total Pembayaran</small>
-
-                                    <h2>
-                                        Rp <?= number_format(
-                                                $nominalQRIS,
-                                                0,
-                                                ',',
-                                                '.'
-                                            ) ?>
-                                    </h2>
-
-                                    <span>
-                                        Silakan bayar sesuai nominal di atas.
-                                    </span>
-
-                                </div>
-
-                                <?php
-                                $qrisPath = "../upload/qris-toku.jpeg";
-
-                                if (file_exists($qrisPath)):
-                                ?>
-
-                                    <img
-                                        src="<?= e($qrisPath) ?>"
-                                        alt="QRIS Toku Coffee"
-                                        class="qris-image">
-
-                                <?php endif; ?>
+                                <span>
+                                    Nominal pembayaran akan dikonfirmasi oleh Midtrans.
+                                </span>
 
                             </div>
 
                         </div>
 
-                    <?php endif; ?>
-
-
-
-                    <!-- TRANSFER -->
+                    </div>
 
                     <?php if ($metodePembayaran === 'Transfer Bank'): ?>
 
@@ -1582,12 +1628,11 @@ if (
 
                         <span>
 
-                            Setelah melakukan pembayaran,
-                            klik tombol
+                            Klik tombol
                             <strong>
-                                Konfirmasi Pembayaran
+                                Lanjutkan Pembayaran
                             </strong>
-                            untuk menyelesaikan pesanan.
+                            untuk membuka halaman pembayaran aman dari Midtrans.
 
                         </span>
 
@@ -1613,11 +1658,8 @@ if (
                         <button
                             type="submit"
                             class="btn-confirm">
-
-                            <i class="fas fa-circle-check"></i>
-
-                            Konfirmasi Pembayaran
-
+                            <i class="fas fa-lock"></i>
+                            Lanjutkan Pembayaran
                         </button>
 
                     </form>
@@ -1663,8 +1705,9 @@ if (
                                     <div class="order-item-image">
 
                                         <img
-                                            src="<?= e($produk['gambar']) ?>"
-                                            alt="<?= e($produk['nama_produk']) ?>">
+                                            src="../upload/<?= e(basename($produk['gambar'])) ?>"
+                                            alt="<?= e($produk['nama_produk']) ?>"
+                                            onerror="this.onerror=null; this.src='../upload/toku-americano.png';">
 
                                     </div>
 

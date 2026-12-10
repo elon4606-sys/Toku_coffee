@@ -1,0 +1,562 @@
+/* =====================================================
+   1. SHARED HEADER TOKU COFFEE
+===================================================== */
+
+.header.toku-shared-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 1.6rem;
+  box-sizing: border-box;
+  overflow: visible !important;
+}
+
+.toku-shared-header .logo {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-weight: 700;
+  letter-spacing: 0.1rem;
+  text-decoration: none;
+}
+
+.toku-logo-text {
+  font-weight: 700;
+}
+
+.toku-logo-text span {
+  color: var(--main-color, #527853);
+}
+
+/* =====================================================
+   2. NAVBAR DESKTOP
+===================================================== */
+
+.toku-shared-header .navbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1px, 1vw, 5px);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.toku-shared-header .navbar a {
+  white-space: nowrap;
+}
+
+/* =====================================================
+   3. USER BOX
+===================================================== */
+
+.toku-shared-header .user-box {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  flex: 0 0 auto;
+  min-width: 0;
+  overflow: visible !important;
+}
+
+.toku-shared-header .user-info {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  position: relative;
+  overflow: visible !important;
+}
+
+.toku-shared-header .user-data h4 {
+  margin: 0;
+  font-size: 1.4rem;
+  color: #333;
+  font-weight: 600;
+}
+
+.toku-shared-header .user-data a {
+  font-size: 1.2rem;
+  color: var(--main-color, #527853);
+  text-decoration: none;
+}
+
+/* =====================================================
+   4. AVATAR
+===================================================== */
+
+.toku-shared-header .user-avatar-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: visible !important;
+}
+
+.toku-shared-header .user-profile-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 4rem;
+  height: 4rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.toku-shared-header .user-profile-btn img {
+  display: block;
+  width: 4rem;
+  height: 4rem;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+/* =====================================================
+   5. DROPDOWN AKUN
+===================================================== */
+
+.toku-shared-header .user-dropdown {
+  position: absolute;
+  top: calc(100% + 1.2rem);
+  right: 0;
+  width: 25rem;
+  max-width: calc(100vw - 2.4rem);
+  padding: 0.8rem 0;
+  background: #fff;
+  border: 1px solid #eee;
+  border-radius: 1rem;
+  box-shadow: 0 0.8rem 2.5rem rgba(0, 0, 0, 0.15);
+
+  display: block;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+
+  transform: translateY(1rem);
+  transition:
+    opacity 0.2s ease,
+    visibility 0.2s ease,
+    transform 0.2s ease;
+
+  z-index: 10005;
+}
+
+.toku-shared-header .user-dropdown.active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+/* HEADER DROPDOWN */
+
+.dropdown-user-header {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  padding: 1rem 1.5rem;
+}
+
+.dropdown-user-header img {
+  width: 4.5rem;
+  height: 4.5rem;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.dropdown-user-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.dropdown-user-info strong {
+  color: #443;
+  font-size: 1.4rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropdown-user-info span {
+  color: #888;
+  font-size: 1.2rem;
+}
+
+/* PEMISAH DROPDOWN */
+
+.dropdown-divider {
+  height: 1px;
+  margin: 0.8rem 1.5rem;
+  background: #eee;
+}
+
+/* LINK DROPDOWN */
+
+.toku-shared-header .user-dropdown a {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  padding: 1.1rem 1.8rem;
+  color: #555;
+  text-decoration: none;
+  font-size: 1.4rem;
+  transition: 0.2s ease;
+}
+
+.toku-shared-header .user-dropdown a i {
+  width: 1.8rem;
+  color: #a87942;
+  text-align: center;
+}
+
+.toku-shared-header .user-dropdown a:hover {
+  color: #a87942;
+  background: #faf7f2;
+}
+
+/* LOGOUT */
+
+.toku-shared-header .user-dropdown a.logout-link {
+  color: #c0392b;
+  border-top: 1px solid #eee;
+}
+
+.toku-shared-header .user-dropdown a.logout-link i {
+  color: #c0392b;
+}
+
+.toku-shared-header .user-dropdown a.logout-link:hover {
+  color: #fff;
+  background: #c0392b;
+}
+
+.toku-shared-header .user-dropdown a.logout-link:hover i {
+  color: #fff;
+}
+
+/* =====================================================
+   6. KERANJANG
+===================================================== */
+
+.toku-shared-header .cart-link {
+  position: relative;
+  width: 4.5rem;
+  height: 4.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0.1rem solid #ddd;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--main-color, #527853);
+  font-size: 1.8rem;
+  text-decoration: none;
+  transition: 0.2s linear;
+  flex: 0 0 auto;
+}
+
+.toku-shared-header .cart-link:hover {
+  background: #f5f2ea;
+  border-color: var(--main-color, #527853);
+  transform: translateY(-2px);
+}
+
+.toku-shared-header .cart-link .count {
+  position: absolute;
+  top: -0.5rem;
+  right: -0.5rem;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #a94442;
+  color: #fff;
+  border-radius: 50%;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* =====================================================
+   7. HAMBURGER BUTTON
+===================================================== */
+
+#menu-btn {
+  display: none;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--main-color, #527853);
+  font-size: 2.4rem;
+  cursor: pointer;
+  padding: 0.7rem;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+/* =====================================================
+   8. TABLET
+===================================================== */
+
+@media (max-width: 991px) {
+  .header.toku-shared-header {
+    gap: 1rem;
+  }
+
+  .toku-shared-header .navbar {
+    gap: 1.1rem;
+  }
+
+  .toku-shared-header .navbar a {
+    font-size: 1.35rem;
+  }
+}
+
+/* =====================================================
+   9. MOBILE
+===================================================== */
+
+@media (max-width: 768px) {
+  .header.toku-shared-header {
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    min-height: 6.5rem;
+    padding: 1rem 4%;
+    z-index: 10000;
+    background: #fff;
+    box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, 0.08);
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 0.8rem;
+  }
+
+  /* LOGO */
+
+  .toku-shared-header .logo {
+    margin-right: auto;
+    font-size: 2rem;
+    flex: 0 0 auto;
+  }
+
+  /* USER BOX */
+
+  .toku-shared-header .user-box {
+    display: flex !important;
+    align-items: center;
+    gap: 0.8rem;
+    margin-left: 0;
+    flex: 0 0 auto;
+  }
+
+  .toku-shared-header .user-info {
+    gap: 0;
+  }
+
+  .toku-shared-header .user-data {
+    display: none !important;
+  }
+
+  /* KERANJANG */
+
+  .toku-shared-header .cart-link {
+    width: 4rem;
+    height: 4rem;
+    font-size: 1.8rem;
+  }
+
+  /* AVATAR */
+
+  .toku-shared-header .user-profile-btn,
+  .toku-shared-header .user-profile-btn img {
+    width: 3.8rem;
+    height: 3.8rem;
+  }
+
+  /* HAMBURGER */
+
+  #menu-btn {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    order: 3;
+    margin-left: 0.2rem;
+    width: 4rem;
+    height: 4rem;
+    font-size: 2.4rem;
+  }
+
+  /* NAVBAR MOBILE */
+
+  .toku-shared-header .navbar {
+    position: absolute !important;
+    top: calc(100% + 0.6rem);
+    left: 4%;
+    right: 4%;
+    width: auto;
+    min-width: 0;
+
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
+
+    padding: 0.8rem;
+    margin: 0;
+
+    background: #fff;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    border-radius: 1.2rem;
+    box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.16);
+
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+
+    transform: translateY(-0.8rem);
+
+    transition:
+      opacity 0.2s ease,
+      transform 0.2s ease,
+      visibility 0.2s ease;
+
+    z-index: 10001;
+  }
+
+  .toku-shared-header .navbar.active {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+
+  .toku-shared-header .navbar a {
+    display: block;
+    width: 100%;
+    padding: 1.25rem 1.5rem;
+    border-radius: 0.8rem;
+    font-size: 1.5rem;
+    line-height: 1.4;
+    white-space: normal;
+    box-sizing: border-box;
+  }
+
+  .toku-shared-header .navbar a:hover,
+  .toku-shared-header .navbar a:focus-visible {
+    background: #f4f1ec;
+  }
+
+  /* DROPDOWN MOBILE */
+
+  .toku-shared-header .user-dropdown {
+    position: absolute;
+    top: calc(100% + 1.2rem);
+    right: 0;
+    left: auto;
+    width: 25rem;
+    max-width: calc(100vw - 2.4rem);
+    z-index: 10005;
+  }
+
+  /* JARAK KONTEN DARI HEADER FIXED */
+
+  body {
+    padding-top: 6.5rem;
+  }
+}
+
+@media (max-width: 550px) {
+  .header.toku-shared-header {
+    padding-left: 3%;
+    padding-right: 3%;
+    gap: 0.5rem;
+  }
+
+  .toku-shared-header .logo {
+    font-size: 1.8rem;
+  }
+
+  .toku-shared-header .user-box {
+    gap: 0.6rem;
+  }
+
+  .toku-shared-header .cart-link {
+    width: 3.8rem;
+    height: 3.8rem;
+    font-size: 1.7rem;
+  }
+
+  .toku-shared-header .user-profile-btn,
+  .toku-shared-header .user-profile-btn img {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+
+  #menu-btn {
+    width: 3.8rem;
+    height: 3.8rem;
+    font-size: 2.2rem;
+    padding: 0.4rem;
+  }
+
+  .toku-shared-header .navbar {
+    left: 3%;
+    right: 3%;
+  }
+}
+
+@media (max-width: 380px) {
+  .header.toku-shared-header {
+    padding-left: 2.5%;
+    padding-right: 2.5%;
+    gap: 0.3rem;
+  }
+
+  .toku-shared-header .logo {
+    font-size: 1.6rem;
+    letter-spacing: 0.05rem;
+  }
+
+  .toku-shared-header .user-box {
+    gap: 0.4rem;
+  }
+
+  .toku-shared-header .cart-link {
+    width: 3.5rem;
+    height: 3.5rem;
+    font-size: 1.5rem;
+  }
+
+  .toku-shared-header .user-profile-btn,
+  .toku-shared-header .user-profile-btn img {
+    width: 3.2rem;
+    height: 3.2rem;
+  }
+
+  #menu-btn {
+    width: 3.5rem;
+    height: 3.5rem;
+    font-size: 2rem;
+  }
+
+  .toku-shared-header .user-dropdown {
+    right: 0;
+    width: 23rem;
+    max-width: calc(100vw - 2rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toku-shared-header .navbar,
+  .toku-shared-header .user-dropdown,
+  .toku-shared-header .cart-link {
+    transition: none !important;
+  }
+}

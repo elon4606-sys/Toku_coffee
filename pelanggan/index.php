@@ -34,7 +34,106 @@ if ($role !== 'customer') {
 /* =====================================================
    HELPER
 ===================================================== */
+/* =====================================================
+   AJAX WISHLIST
+===================================================== */
 
+if (
+    $_SERVER['REQUEST_METHOD'] === 'POST' &&
+    isset($_POST['wishlist_action'])
+) {
+    header('Content-Type: application/json; charset=UTF-8');
+
+    $userId = (int) $_SESSION['user_id'];
+    $produkId = (int) ($_POST['produk_id'] ?? 0);
+    $action = $_POST['wishlist_action'];
+
+    if ($produkId <= 0) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'Produk tidak valid.'
+        ]);
+        exit;
+    }
+
+    if ($action === 'toggle') {
+
+        $stmtCek = $conn->prepare("
+            SELECT id FROM wishlist
+            WHERE user_id = ? AND produk_id = ?
+            LIMIT 1
+        ");
+
+        $stmtCek->bind_param("ii", $userId, $produkId);
+        $stmtCek->execute();
+
+        $resultCek = $stmtCek->get_result();
+
+        if ($resultCek->num_rows > 0) {
+
+            $stmtHapus = $conn->prepare("
+                DELETE FROM wishlist
+                WHERE user_id = ? AND produk_id = ?
+            ");
+
+            $stmtHapus->bind_param("ii", $userId, $produkId);
+            $stmtHapus->execute();
+            $stmtHapus->close();
+
+            echo json_encode([
+                'success' => true,
+                'status' => 'removed',
+                'message' => 'Produk dihapus dari Wishlist.'
+            ]);
+        } else {
+
+            $stmtProduk = $conn->prepare("
+                SELECT id FROM produk
+                WHERE id = ?
+                LIMIT 1
+            ");
+
+            $stmtProduk->bind_param("i", $produkId);
+            $stmtProduk->execute();
+
+            $produkAda = $stmtProduk->get_result()->num_rows > 0;
+            $stmtProduk->close();
+
+            if (!$produkAda) {
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'Produk tidak ditemukan.'
+                ]);
+                $stmtCek->close();
+                exit;
+            }
+
+            $stmtTambah = $conn->prepare("
+                INSERT INTO wishlist (user_id, produk_id)
+                VALUES (?, ?)
+            ");
+
+            $stmtTambah->bind_param("ii", $userId, $produkId);
+            $stmtTambah->execute();
+            $stmtTambah->close();
+
+            echo json_encode([
+                'success' => true,
+                'status' => 'added',
+                'message' => 'Produk berhasil ditambahkan ke Wishlist.'
+            ]);
+        }
+
+        $stmtCek->close();
+        exit;
+    }
+
+    echo json_encode([
+        'success' => false,
+        'message' => 'Aksi Wishlist tidak dikenali.'
+    ]);
+    exit;
+}
 if (!function_exists('rupiah')) {
     function rupiah($angka)
     {
@@ -121,10 +220,29 @@ if (!empty($userId)) {
 }
 
 
+
 /* =====================================================
-   AVATAR
+   DATA WISHLIST PELANGGAN
 ===================================================== */
 
+$wishlistProduk = [];
+
+$stmtWishlist = $conn->prepare("
+    SELECT produk_id
+    FROM wishlist
+    WHERE user_id = ?
+");
+
+$stmtWishlist->bind_param("i", $userId);
+$stmtWishlist->execute();
+
+$resultWishlist = $stmtWishlist->get_result();
+
+while ($rowWishlist = $resultWishlist->fetch_assoc()) {
+    $wishlistProduk[] = (int) $rowWishlist['produk_id'];
+}
+
+$stmtWishlist->close();
 $avatarName = urlencode($namaUser);
 
 /* =====================================================
@@ -949,6 +1067,25 @@ foreach ($produkMenu as &$produkRatingItem) {
 }
 unset($produkRatingItem);
 
+/* =====================================================
+   ARTIKEL BLOG TERBARU - BERANDA
+   Query dibuat terpisah agar tidak mengganggu data produk.
+===================================================== */
+$blogTerbaru = [];
+$resultBlogTerbaru = @$conn->query("
+    SELECT judul, slug, ringkasan, kategori, gambar, tanggal_terbit
+    FROM artikel
+    WHERE status = 'terbit'
+    ORDER BY tanggal_terbit DESC, id DESC
+    LIMIT 3
+");
+
+if ($resultBlogTerbaru) {
+    while ($rowBlog = $resultBlogTerbaru->fetch_assoc()) {
+        $blogTerbaru[] = $rowBlog;
+    }
+}
+
 ?>
 
 <!DOCTYPE html>
@@ -982,1448 +1119,17 @@ unset($produkRatingItem);
         rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
-    <link
-        rel="stylesheet"
-        href="../css/style.css">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/navbar-toku.css">
 
-
-    <style>
-        /* =====================================================
-           HEADER
-        ===================================================== */
-
-        .header .logo {
-            display: flex;
-            align-items: center;
-            font-weight: 700;
-            letter-spacing: .1rem;
-        }
-
-        .toku-logo-text {
-            font-weight: 700;
-        }
-
-        .toku-logo-text span {
-            color: var(--main-color);
-        }
-
-
-        /* =====================================================
-           USER
-        ===================================================== */
-
-        .header .user-box {
-            display: flex;
-            align-items: center;
-            gap: 1.5rem;
-        }
-
-        .user-info {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-        }
-
-        .user-profile-link {
-            display: block;
-            width: 4.5rem;
-            height: 4.5rem;
-        }
-
-        .user-profile-link img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            border-radius: 50%;
-            border: .2rem solid #eee;
-        }
-
-        .user-data h4 {
-            margin: 0;
-            font-size: 1.4rem;
-            color: #333;
-            font-weight: 600;
-        }
-
-        .user-data a {
-            font-size: 1.2rem;
-            color: var(--main-color);
-            text-decoration: none;
-        }
-
-        .user-avatar-wrapper {
-            position: relative;
-        }
-
-        .user-profile-btn {
-            border: none;
-            background: transparent;
-            padding: 0;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-        }
-
-        .user-profile-btn img {
-            width: 42px;
-            height: 42px;
-            border-radius: 50%;
-            object-fit: cover;
-            display: block;
-        }
-
-        .user-dropdown {
-            position: absolute;
-            top: 52px;
-            right: 0;
-            width: 180px;
-            background: #fff;
-            border-radius: 10px;
-            padding: 8px;
-            box-shadow: 0 8px 25px rgba(0, 0, 0, .15);
-
-            opacity: 0;
-            visibility: hidden;
-            transform: translateY(-8px);
-
-            transition: .25s ease;
-            z-index: 9999;
-        }
-
-        .user-dropdown.active {
-            opacity: 1;
-            visibility: visible;
-            transform: translateY(0);
-        }
-
-        .user-dropdown a {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-
-            padding: 11px 12px;
-            border-radius: 7px;
-
-            text-decoration: none;
-            color: #443;
-            font-size: 14px;
-        }
-
-        .user-dropdown a:hover {
-            background: #f7f3ef;
-        }
-
-        .user-dropdown .logout-link {
-            color: #a94442;
-        }
-
-        .user-dropdown .logout-link:hover {
-            background: #fff0ef;
-        }
-
-        /* =====================================================
-           CART
-        ===================================================== */
-
-        .cart-link {
-            position: relative;
-            width: 4.5rem;
-            height: 4.5rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border: .1rem solid #ddd;
-            border-radius: 50%;
-            background: #fff;
-            color: var(--main-color);
-            font-size: 1.8rem;
-            text-decoration: none;
-            transition: .2s linear;
-        }
-
-        .cart-link:hover {
-            background: #f5f2ea;
-            border-color: var(--main-color);
-            transform: translateY(-2px);
-        }
-
-        .cart-link .count {
-            position: absolute;
-            top: -.5rem;
-            right: -.5rem;
-            min-width: 2rem;
-            height: 2rem;
-            padding: 0 .4rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: #a94442;
-            color: #fff;
-            border-radius: 50%;
-            font-size: 1rem;
-            font-weight: 600;
-        }
-
-
-        /* =====================================================
-           WELCOME
-        ===================================================== */
-
-        .welcome-tag {
-            display: inline-block;
-            font-size: 1.5rem;
-            color: var(--main-color);
-            border: var(--border);
-            border-radius: var(--border-radius);
-            padding: .6rem 1.5rem;
-            margin-bottom: 1.5rem;
-        }
-
-        .home .row .content p {
-            font-size: 1.6rem;
-            color: #555;
-            line-height: 1.8;
-            padding: 1.5rem 0;
-            max-width: 55rem;
-        }
-
-        .btn-group {
-            display: flex;
-            gap: 1.5rem;
-            flex-wrap: wrap;
-        }
-
-        .btn-solid {
-            background: var(--main-color);
-            color: #fff !important;
-        }
-
-
-        /* =====================================================
-           MENU
-        ===================================================== */
-
-        .menu {
-            padding-top: 7rem;
-        }
-
-        .menu-header {
-            text-align: center;
-            max-width: 75rem;
-            margin: 0 auto 3rem;
-        }
-
-        .menu-header .menu-label {
-            display: inline-flex;
-            align-items: center;
-            gap: .7rem;
-            background: #f4efe7;
-            color: var(--main-color);
-            border-radius: 5rem;
-            padding: .7rem 1.6rem;
-            font-size: 1.3rem;
-            font-weight: 600;
-            margin-bottom: 1.2rem;
-        }
-
-        .menu-header h2 {
-            font-size: 3.5rem;
-            color: #2d211b;
-            margin-bottom: 1rem;
-        }
-
-        .menu-header h2 span {
-            color: var(--main-color);
-        }
-
-        .menu-header p {
-            font-size: 1.5rem;
-            color: #777;
-            line-height: 1.7;
-        }
-
-
-        /* =====================================================
-           TOOLBAR
-        ===================================================== */
-
-        .menu-toolbar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 2rem;
-            margin: 0 auto 3rem;
-            max-width: 120rem;
-            flex-wrap: wrap;
-        }
-
-        .category-list {
-            display: flex;
-            gap: .8rem;
-            flex-wrap: wrap;
-        }
-
-        .category-btn {
-            border: .1rem solid #ddd;
-            background: #fff;
-            color: #555;
-            padding: .9rem 1.8rem;
-            border-radius: 5rem;
-            font-family: inherit;
-            font-size: 1.3rem;
-            cursor: pointer;
-            transition: .2s ease;
-        }
-
-        .category-btn:hover,
-        .category-btn.active {
-            background: var(--main-color);
-            color: #fff;
-            border-color: var(--main-color);
-        }
-
-        .menu-search {
-            position: relative;
-            width: 30rem;
-            max-width: 100%;
-        }
-
-        .menu-search i {
-            position: absolute;
-            left: 1.5rem;
-            top: 50%;
-            transform: translateY(-50%);
-            color: #999;
-        }
-
-        .menu-search input {
-            width: 100%;
-            border: .1rem solid #ddd;
-            border-radius: 5rem;
-            padding: 1.1rem 1.5rem 1.1rem 4.2rem;
-            font-family: inherit;
-            font-size: 1.3rem;
-            outline: none;
-        }
-
-        .menu-search input:focus {
-            border-color: var(--main-color);
-        }
-
-
-        /* =====================================================
-           PRODUCT GRID
-        ===================================================== */
-
-        .box-container-grid {
-            display: grid;
-            grid-template-columns:
-                repeat(auto-fit, minmax(25rem, 1fr));
-            gap: 2.5rem;
-        }
-
-        .product-card {
-            position: relative;
-            background: #fff;
-            border: .1rem solid #e8e3dc;
-            border-radius: 1.8rem;
-            overflow: hidden;
-            padding-bottom: 1.8rem;
-            transition: .25s ease;
-            cursor: pointer;
-        }
-
-        .product-card:hover {
-            transform: translateY(-.7rem);
-            box-shadow:
-                0 1.5rem 3rem rgba(68, 51, 51, .10);
-            border-color: #d9cbbd;
-        }
-
-
-        /* =====================================================
-           PRODUCT IMAGE
-        ===================================================== */
-
-        .product-image {
-            position: relative;
-            height: 24rem;
-            overflow: hidden;
-            background: #f7f4ef;
-        }
-
-        .product-image img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            transition: .4s ease;
-        }
-
-        .product-card:hover .product-image img {
-            transform: scale(1.06);
-        }
-
-        .product-category {
-            position: absolute;
-            left: 1.4rem;
-            top: 1.4rem;
-            background: rgba(255, 255, 255, .94);
-            color: var(--main-color);
-            padding: .5rem 1.2rem;
-            border-radius: 5rem;
-            font-size: 1.1rem;
-            font-weight: 600;
-        }
-
-
-        /* =====================================================
-           STOCK
-        ===================================================== */
-
-        .stock-badge {
-            position: absolute;
-            right: 1.4rem;
-            top: 1.4rem;
-            padding: .5rem 1.1rem;
-            border-radius: 5rem;
-            font-size: 1.1rem;
-            font-weight: 600;
-            background: #fff;
-            box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .08);
-        }
-
-        .stock-available {
-            color: #2e7d32;
-        }
-
-        .stock-low {
-            color: #c77700;
-        }
-
-        .stock-empty {
-            color: #b3261e;
-        }
-
-        /* =========================================================
-   PROMO TOKU COFFEE
-========================================================= */
-
-        .promo-section {
-            padding: 3rem 4rem;
-            background: #fff;
-            margin-bottom: 2rem;
-        }
-
-        .promo-header {
-            text-align: center;
-            margin-bottom: 2.5rem;
-        }
-
-        .promo-label {
-            display: inline-flex;
-            align-items: center;
-            gap: .7rem;
-
-            background: #f3f0e8;
-            color: #8b6847;
-
-            padding: .6rem 1.5rem;
-
-            border-radius: 5rem;
-
-            font-size: 1.2rem;
-            font-weight: 600;
-        }
-
-        .promo-header h2 {
-            margin-top: 1rem;
-
-            font-size: 2.8rem;
-
-            color: var(--main-color);
-        }
-
-        .promo-header h2 span {
-            color: #c68b3c;
-        }
-
-        .promo-header p {
-            margin-top: .7rem;
-
-            font-size: 1.3rem;
-
-            color: #888;
-        }
-
-        .promo-grid {
-            display: grid;
-
-            grid-template-columns:
-                repeat(auto-fit, minmax(28rem, 1fr));
-
-            gap: 1.5rem;
-
-            max-width: 120rem;
-
-            margin: auto;
-        }
-
-        .promo-card {
-            position: relative;
-
-            display: flex;
-
-            align-items: center;
-
-            gap: 1.5rem;
-
-            padding: 2rem;
-
-            background: #faf9f5;
-
-            border: .1rem solid #eee;
-
-            border-radius: 1.5rem;
-
-            transition: .3s ease;
-        }
-
-        .promo-card:hover {
-            transform: translateY(-.5rem);
-
-            box-shadow:
-                0 1rem 2rem rgba(0, 0, 0, .08);
-
-            border-color: #c68b3c;
-        }
-
-        .promo-icon {
-            flex-shrink: 0;
-
-            width: 5rem;
-            height: 5rem;
-
-            display: flex;
-
-            align-items: center;
-            justify-content: center;
-
-            background: #443;
-
-            color: #fff;
-
-            border-radius: 50%;
-
-            font-size: 2rem;
-        }
-
-        .promo-content {
-            flex: 1;
-        }
-
-        .promo-code {
-            display: inline-block;
-
-            background: #f0e2cf;
-
-            color: #8b6847;
-
-            padding: .3rem .9rem;
-
-            border-radius: .5rem;
-
-            font-size: 1.1rem;
-
-            font-weight: 700;
-
-            letter-spacing: .05rem;
-        }
-
-        .promo-content h3 {
-            margin-top: .6rem;
-
-            font-size: 1.6rem;
-
-            color: var(--main-color);
-        }
-
-        .promo-content p {
-            margin-top: .3rem;
-
-            font-size: 1.2rem;
-
-            color: #666;
-        }
-
-        .promo-content small {
-            display: block;
-
-            margin-top: .5rem;
-
-            font-size: 1rem;
-
-            color: #999;
-        }
-
-        .btn-pakai-promo {
-            border: none;
-
-            background: var(--main-color);
-
-            color: #fff;
-
-            padding: .8rem 1.2rem;
-
-            border-radius: .7rem;
-
-            cursor: pointer;
-
-            font-size: 1.1rem;
-
-            white-space: nowrap;
-
-            transition: .25s ease;
-        }
-
-        .btn-pakai-promo:hover {
-            background: #6f4e37;
-
-            transform: scale(1.03);
-        }
-
-        @media (max-width: 768px) {
-
-            .promo-section {
-                padding: 2rem 1.5rem;
-            }
-
-            .promo-header h2 {
-                font-size: 2.2rem;
-            }
-
-            .promo-card {
-                align-items: flex-start;
-
-                flex-wrap: wrap;
-            }
-
-            .btn-pakai-promo {
-                width: 100%;
-            }
-        }
-
-        /* =====================================================
-           PRODUCT CONTENT
-        ===================================================== */
-
-        .product-content {
-            padding: 1.6rem 1.7rem 0;
-        }
-
-        .product-content h3 {
-            font-size: 1.9rem;
-            color: #2d211b;
-            margin-bottom: .7rem;
-            line-height: 1.4;
-        }
-
-        .product-content p {
-            font-size: 1.3rem;
-            color: #777;
-            line-height: 1.7;
-            min-height: 4.5rem;
-            margin-bottom: 1rem;
-        }
-
-        .product-bottom {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 1rem;
-            margin-top: 1rem;
-        }
-
-        .product-price {
-            font-size: 1.7rem;
-            color: var(--main-color);
-            font-weight: 700;
-            white-space: nowrap;
-        }
-
-        .add-cart-btn {
-            border: none;
-            background: var(--main-color);
-            color: #fff;
-            padding: 1rem 1.3rem;
-            border-radius: 1rem;
-            font-family: inherit;
-            font-size: 1.2rem;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: .6rem;
-            transition: .2s ease;
-        }
-
-        .add-cart-btn:hover {
-            background: #2f2424;
-            transform: translateY(-2px);
-        }
-
-        .add-cart-btn:disabled {
-            background: #bbb;
-            cursor: not-allowed;
-            transform: none;
-        }
-
-
-        /* =====================================================
-           RATING PRODUK
-        ===================================================== */
-
-        .product-rating-summary {
-            display: flex;
-            align-items: center;
-            gap: .7rem;
-            margin: .3rem 0 1rem;
-            color: #777;
-            font-size: 1.2rem;
-        }
-
-        .product-rating-summary .stars,
-        .rating-stars {
-            display: inline-flex;
-            gap: .2rem;
-            color: #e5a52b;
-        }
-
-        .product-rating-summary .rating-number {
-            color: #443;
-            font-weight: 700;
-        }
-
-        .rating-section {
-            border-top: .1rem solid #eee;
-            margin-top: 2rem;
-            padding-top: 2rem;
-            max-height: 34rem;
-            overflow-y: auto;
-        }
-
-        .rating-section h3 {
-            color: #443;
-            font-size: 1.8rem;
-            margin-bottom: 1.2rem;
-        }
-
-        .rating-overview {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-            margin-bottom: 1.8rem;
-        }
-
-        .rating-overview strong {
-            font-size: 2.8rem;
-            color: #443;
-        }
-
-        .rating-overview span {
-            display: block;
-            color: #888;
-            font-size: 1.1rem;
-        }
-
-        .rating-form {
-            background: #faf8f4;
-            border: .1rem solid #eee5da;
-            border-radius: 1.2rem;
-            padding: 1.5rem;
-            margin-bottom: 1.8rem;
-        }
-
-        .rating-form label {
-            display: block;
-            color: #443;
-            font-size: 1.2rem;
-            font-weight: 600;
-            margin-bottom: .7rem;
-        }
-
-        .rating-input-stars {
-            display: flex;
-            gap: .5rem;
-            margin-bottom: 1.2rem;
-        }
-
-        .rating-input-stars button {
-            border: 0;
-            background: transparent;
-            color: #ccc;
-            font-size: 2.5rem;
-            cursor: pointer;
-            padding: .2rem;
-        }
-
-        .rating-input-stars button.active,
-        .rating-input-stars button:hover {
-            color: #e5a52b;
-        }
-
-        .rating-form textarea {
-            width: 100%;
-            min-height: 8rem;
-            resize: vertical;
-            border: .1rem solid #ddd;
-            border-radius: .8rem;
-            padding: 1rem;
-            font: inherit;
-            font-size: 1.2rem;
-            outline: none;
-            margin-bottom: 1rem;
-        }
-
-        .rating-form textarea:focus {
-            border-color: var(--main-color);
-        }
-
-        .rating-submit-btn {
-            border: 0;
-            background: var(--main-color);
-            color: #fff;
-            padding: .9rem 1.5rem;
-            border-radius: .8rem;
-            font: inherit;
-            font-size: 1.2rem;
-            cursor: pointer;
-        }
-
-        .rating-submit-btn:disabled {
-            opacity: .6;
-            cursor: wait;
-        }
-
-        .review-list {
-            display: flex;
-            flex-direction: column;
-            gap: 1rem;
-        }
-
-        .review-item {
-            padding: 1.2rem 0;
-            border-bottom: .1rem solid #eee;
-        }
-
-        .review-item:last-child {
-            border-bottom: 0;
-        }
-
-        .review-item-head {
-            display: flex;
-            justify-content: space-between;
-            gap: 1rem;
-            align-items: center;
-            margin-bottom: .5rem;
-        }
-
-        .review-item-head strong {
-            color: #443;
-            font-size: 1.2rem;
-        }
-
-        .review-item-date {
-            color: #aaa;
-            font-size: 1rem;
-        }
-
-        .review-item p {
-            color: #666;
-            font-size: 1.2rem;
-            line-height: 1.6;
-            margin: .5rem 0 0;
-            overflow-wrap: anywhere;
-        }
-
-        .rating-empty {
-            color: #999;
-            font-size: 1.2rem;
-            padding: 1rem 0;
-        }
-
-        .rating-message {
-            font-size: 1.1rem;
-            margin-top: .8rem;
-            color: #527853;
-        }
-
-        @media (max-width: 900px) {
-            .rating-section {
-                max-height: none;
-            }
-        }
-
-        /* =====================================================
-           DETAIL MODAL
-        ===================================================== */
-
-        .product-modal {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(0, 0, 0, .55);
-            z-index: 9999;
-            align-items: center;
-            justify-content: center;
-            padding: 2rem;
-        }
-
-        .product-modal.active {
-            display: flex;
-        }
-
-        .modal-content {
-            width: 100%;
-            max-width: 80rem;
-            background: #fff;
-            border-radius: 2rem;
-            max-height: 90vh;
-            overflow-y: auto;
-            position: relative;
-            animation: modalShow .25s ease;
-        }
-
-        @keyframes modalShow {
-
-            from {
-                opacity: 0;
-                transform: translateY(2rem) scale(.97);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0) scale(1);
-            }
-
-        }
-
-        .modal-close {
-            position: absolute;
-            right: 1.5rem;
-            top: 1.5rem;
-            width: 4rem;
-            height: 4rem;
-            border: none;
-            border-radius: 50%;
-            background: #fff;
-            color: #333;
-            font-size: 1.8rem;
-            cursor: pointer;
-            z-index: 5;
-            box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .1);
-        }
-
-        .modal-body {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-        }
-
-        .modal-image {
-            height: 45rem;
-            background: #f7f4ef;
-        }
-
-        .modal-image img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-
-        .modal-info {
-            padding: 4rem;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-        }
-
-        .modal-category {
-            color: var(--main-color);
-            font-size: 1.3rem;
-            font-weight: 600;
-            margin-bottom: 1rem;
-        }
-
-        .modal-info h2 {
-            font-size: 3rem;
-            color: #2d211b;
-            margin-bottom: 1rem;
-        }
-
-        .modal-info p {
-            font-size: 1.4rem;
-            color: #777;
-            line-height: 1.8;
-            margin-bottom: 2rem;
-        }
-
-        .modal-price {
-            font-size: 2.2rem;
-            font-weight: 700;
-            color: var(--main-color);
-            margin-bottom: 1rem;
-        }
-
-        .modal-stock {
-            font-size: 1.4rem;
-            margin-bottom: 2rem;
-        }
-
-
-        /* =====================================================
-           TOAST
-        ===================================================== */
-
-        .cart-toast {
-            position: fixed;
-            right: 2rem;
-            bottom: 2rem;
-            background: #2d211b;
-            color: #fff;
-            padding: 1.3rem 1.8rem;
-            border-radius: 1rem;
-            font-size: 1.3rem;
-            z-index: 10000;
-            opacity: 0;
-            transform: translateY(2rem);
-            pointer-events: none;
-            transition: .3s ease;
-        }
-
-        .cart-toast.show {
-            opacity: 1;
-            transform: translateY(0);
-        }
-
-
-        /* =====================================================
-           NO PRODUCT
-        ===================================================== */
-
-        .no-product {
-            display: none;
-            text-align: center;
-            padding: 5rem 2rem;
-            background: #fff;
-            border: .1rem solid #eee;
-            border-radius: 1.5rem;
-        }
-
-        .no-product i {
-            font-size: 4rem;
-            color: var(--main-color);
-            margin-bottom: 1rem;
-        }
-
-        .no-product h3 {
-            font-size: 2rem;
-            color: #333;
-        }
-
-        .no-product p {
-            font-size: 1.3rem;
-            color: #777;
-        }
-
-
-        /* =====================================================
-           RESPONSIVE
-        ===================================================== */
-
-        @media (max-width:900px) {
-
-            .user-data {
-                display: none;
-            }
-
-            .menu-toolbar {
-                align-items: stretch;
-            }
-
-            .menu-search {
-                width: 100%;
-            }
-
-            .modal-body {
-                grid-template-columns: 1fr;
-            }
-
-            .modal-image {
-                height: 28rem;
-            }
-
-            .modal-info {
-                padding: 2.5rem;
-            }
-
-        }
-
-
-        @media (max-width:768px) {
-
-            .header .user-box {
-                gap: .8rem;
-            }
-
-            .menu-header h2 {
-                font-size: 2.8rem;
-            }
-
-            .product-image {
-                height: 22rem;
-            }
-
-        }
-
-
-        @media (max-width:450px) {
-
-            .product-bottom {
-                flex-direction: column;
-                align-items: stretch;
-            }
-
-            .product-price {
-                text-align: center;
-            }
-
-            .add-cart-btn {
-                width: 100%;
-            }
-
-            .modal-info h2 {
-                font-size: 2.4rem;
-            }
-
-            .cart-toast {
-                left: 1.5rem;
-                right: 1.5rem;
-                text-align: center;
-            }
-
-        }
-
-
-        /* =====================================================
-           IKLAN VIDEO / FOTO TOKU COFFEE
-        ===================================================== */
-        .toku-ad-media {
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            border-radius: 18px;
-        }
-
-        .toku-ad-media img {
-            display: block;
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            border-radius: 18px;
-        }
-
-        .toku-ad-section {
-            padding: 3.5rem 4rem;
-            background: #f7f3ed;
-        }
-
-        .toku-ad-container {
-            max-width: 120rem;
-            margin: 0 auto;
-            display: grid;
-            grid-template-columns: 1.05fr .95fr;
-            align-items: center;
-            gap: 3.5rem;
-            padding: 2.2rem;
-            background: #fff;
-            border: .1rem solid #eee5da;
-            border-radius: 2rem;
-            box-shadow: 0 1rem 3rem rgba(55, 38, 25, .07);
-            overflow: hidden;
-        }
-
-        .toku-ad-media {
-            position: relative;
-            min-height: 30rem;
-            overflow: hidden;
-            border-radius: 1.5rem;
-            background: #2d211b;
-        }
-
-        .toku-ad-media video {
-            display: block;
-            width: 100%;
-            height: 100%;
-            min-height: 30rem;
-            object-fit: cover;
-        }
-
-        .toku-ad-copy {
-            padding: 1.5rem 2rem 1.5rem 0;
-        }
-
-        .toku-ad-kicker {
-            display: inline-flex;
-            align-items: center;
-            gap: .7rem;
-            padding: .7rem 1.3rem;
-            margin-bottom: 1.4rem;
-            border-radius: 5rem;
-            background: #f4eadc;
-            color: #8b6847;
-            font-size: 1.2rem;
-            font-weight: 700;
-            letter-spacing: .08rem;
-        }
-
-        .toku-ad-copy h2 {
-            margin: 0 0 1.2rem;
-            color: #2d211b;
-            font-size: clamp(2.5rem, 3.2vw, 4rem);
-            line-height: 1.2;
-        }
-
-        .toku-ad-copy h2 span {
-            color: #a87942;
-        }
-
-        .toku-ad-copy p {
-            margin: 0 0 2rem;
-            color: #777;
-            font-size: 1.4rem;
-            line-height: 1.8;
-        }
-
-        .toku-ad-points {
-            display: flex;
-            flex-wrap: wrap;
-            gap: .9rem 1.5rem;
-            margin-bottom: 2.2rem;
-            color: #5d5148;
-            font-size: 1.2rem;
-        }
-
-        .toku-ad-points span {
-            display: inline-flex;
-            align-items: center;
-            gap: .6rem;
-        }
-
-        .toku-ad-points i {
-            color: #9a754d;
-        }
-
-        .toku-ad-cta {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: .8rem;
-            padding: 1.2rem 2rem;
-            border-radius: .9rem;
-            background: #443;
-            color: #fff !important;
-            font-size: 1.3rem;
-            font-weight: 600;
-            text-decoration: none;
-            transition: .25s ease;
-        }
-
-        .toku-ad-cta:hover {
-            background: #8b6847;
-            transform: translateY(-.2rem);
-        }
-
-        .toku-ad-note {
-            display: block;
-            margin-top: 1rem;
-            color: #aaa;
-            font-size: 1.05rem;
-        }
-
-        @media (max-width: 900px) {
-            .toku-ad-section {
-                padding: 2.5rem 1.5rem;
-            }
-
-            .toku-ad-container {
-                grid-template-columns: 1fr;
-                gap: 1.5rem;
-                padding: 1.5rem;
-            }
-
-            .toku-ad-copy {
-                padding: 1rem .5rem 1.5rem;
-            }
-
-            .toku-ad-media,
-            .toku-ad-media video {
-                min-height: 24rem;
-            }
-        }
-
-        @media (max-width: 480px) {
-
-            .toku-ad-media,
-            .toku-ad-media video {
-                min-height: 19rem;
-            }
-
-            .toku-ad-copy h2 {
-                font-size: 2.7rem;
-            }
-
-            .toku-ad-cta {
-                width: 100%;
-            }
-        }
-    </style>
-
+    <link rel="stylesheet" href="../css/index-toku.css">
 </head>
 
 
 <body>
 
 
-    <!-- =====================================================
-         HEADER
-    ===================================================== -->
-
-    <header class="header">
-
-        <a href="index.php" class="logo">
-
-            <span class="toku-logo-text">
-                TOKU <span>COFFEE</span>
-            </span>
-
-        </a>
-
-
-        <nav class="navbar">
-
-            <a href="index.php">
-                beranda
-            </a>
-
-            <a href="#menu">
-                menu
-            </a>
-
-            <a href="#about">
-                tentang
-            </a>
-
-            <a href="#footer">
-                kontak
-            </a>
-
-        </nav>
-
-
-        <div class="user-box">
-
-            <a
-                href="keranjang.php"
-                class="cart-link"
-                title="Keranjang Saya">
-
-                <i class="fas fa-shopping-bag"></i>
-
-                <span
-                    class="count"
-                    id="cartCount"
-                    style="<?= $jumlahKeranjang > 0 ? '' : 'display:none;' ?>">
-
-                    <?= $jumlahKeranjang ?>
-
-                </span>
-
-            </a>
-
-
-            <!-- FITUR SALES: PROMO & IKLAN PRODUK -->
-            <?php include __DIR__ . '/sales-promo.php'; ?>
-
-
-            <div class="user-info">
-
-                <!-- AVATAR -->
-                <div class="user-avatar-wrapper">
-
-                    <button
-                        type="button"
-                        class="user-profile-btn"
-                        id="userProfileBtn">
-
-                        <img
-                            src="https://ui-avatars.com/api/?name=<?= $avatarName ?>&background=443&color=fff"
-                            alt="Profil">
-
-                    </button>
-
-
-                    <!-- DROPDOWN -->
-                    <div
-                        class="user-dropdown"
-                        id="userDropdown">
-
-                        <a href="akun-pelanggan.php">
-                            <i class="fas fa-user"></i>
-                            Akun Saya
-                        </a>
-
-                        <a
-                            href="../login/logout.php"
-                            class="logout-link">
-
-                            <i class="fas fa-sign-out-alt"></i>
-                            Logout
-
-                        </a>
-
-                    </div>
-
-                </div>
-
-
-                <!-- DATA USER -->
-                <div class="user-data">
-
-                    <h4>
-                        <?= e($namaUser) ?>
-                    </h4>
-
-                    <a href="akun-pelanggan.php">
-
-                        <i class="fas fa-user"></i>
-
-                        Akun Saya
-
-                    </a>
-
-                </div>
-
-            </div>
-
-        </div>
-
-
-        <div
-            id="menu-btn"
-            class="fas fa-bars">
-        </div>
-
-    </header>
-
+    <?php include __DIR__ . '/navbar.php'; ?>
 
     <!-- =====================================================
          HOME
@@ -2526,9 +1232,6 @@ unset($produkRatingItem);
 
     </section>
 
-    <!-- =====================================================
-         IKLAN VIDEO / FOTO TOKU COFFEE
-    ===================================================== -->
 
     <section class="toku-ad-section" aria-label="Iklan Toku Coffee">
         <div class="toku-ad-container">
@@ -2902,8 +1605,15 @@ unset($produkRatingItem);
                             alt="<?= e($produk['nama_produk']) ?>"
                             loading="lazy"
                             onerror="this.src='../upload/toku-americano.png';">
+                        <button
+                            type="button"
+                            class="wishlist-btn <?= in_array((int)$produk['id'], $wishlistProduk, true) ? 'active' : '' ?>"
+                            data-id="<?= e($produk['id']) ?>"
+                            title="Tambahkan ke Wishlist">
 
+                            <i class="<?= in_array((int)$produk['id'], $wishlistProduk, true) ? 'fas' : 'far' ?> fa-heart"></i>
 
+                        </button>
                         <span class="product-category">
 
                             <?= e(
@@ -3066,9 +1776,6 @@ unset($produkRatingItem);
     </section>
 
 
-    <!-- =====================================================
-         DETAIL PRODUK
-    ===================================================== -->
 
     <div
         class="product-modal"
@@ -3188,16 +1895,422 @@ unset($produkRatingItem);
 
     </div>
 
-
-    <!-- =====================================================
-         TOAST
-    ===================================================== -->
-
     <div
         class="cart-toast"
         id="cartToast">
     </div>
 
+    <div class="wishlist-popup-overlay" id="wishlistPopup">
+
+        <div class="wishlist-popup">
+
+            <button type="button"
+                class="wishlist-popup-close"
+                id="wishlistPopupClose"
+                aria-label="Tutup">
+                &times;
+            </button>
+
+            <div class="wishlist-popup-icon">
+                <i class="fas fa-heart"></i>
+            </div>
+
+            <span class="wishlist-popup-label">
+                TOKU COFFEE
+            </span>
+
+            <h2>Berhasil Disimpan!</h2>
+
+            <p>
+                Produk favoritmu berhasil ditambahkan ke Wishlist.
+                Yuk, lihat kembali menu pilihanmu kapan saja!
+            </p>
+
+            <div class="wishlist-popup-actions">
+
+                <a href="akun-pelanggan.php#wishlist"
+                    class="wishlist-popup-view">
+                    <i class="fas fa-heart"></i>
+                    Lihat Wishlist
+                </a>
+
+                <button type="button"
+                    class="wishlist-popup-later"
+                    id="wishlistPopupLater">
+                    Nanti Saja
+                </button>
+
+            </div>
+
+            <div class="wishlist-popup-footer">
+                <i class="fas fa-mug-hot"></i>
+                Made with love by Toku Coffee
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- =====================================================
+         BLOG TERBARU TOKU COFFEE
+    ===================================================== -->
+    <section class="home-blog-section" id="blog">
+        <div class="home-blog-heading">
+            <span class="blog-label">
+                <i class="fas fa-newspaper"></i>
+                BLOG &amp; BERITA
+            </span>
+            <h2>Cerita <span>Kopi</span> Toku</h2>
+            <p>
+                Temukan cerita, edukasi, tips menyeduh, dan informasi terbaru
+                seputar kopi dari Toku Coffee.
+            </p>
+        </div>
+
+        <div class="home-blog-grid">
+            <?php if (!empty($blogTerbaru)): ?>
+                <?php foreach ($blogTerbaru as $artikelBlog): ?>
+                    <?php
+                    $gambarBlog = trim((string)($artikelBlog['gambar'] ?? ''));
+                    if (
+                        $gambarBlog !== '' &&
+                        strpos($gambarBlog, 'http://') !== 0 &&
+                        strpos($gambarBlog, 'https://') !== 0 &&
+                        strpos($gambarBlog, '../') !== 0
+                    ) {
+                        $gambarBlog = '../' . ltrim($gambarBlog, '/');
+                    }
+
+                    $tanggalBlog = !empty($artikelBlog['tanggal_terbit'])
+                        ? date('d M Y', strtotime($artikelBlog['tanggal_terbit']))
+                        : '';
+                    ?>
+                    <a
+                        class="home-blog-card"
+                        href="blog.php?slug=<?= urlencode($artikelBlog['slug']) ?>">
+
+                        <div class="home-blog-image">
+                            <?php if ($gambarBlog !== ''): ?>
+                                <img
+                                    src="<?= e($gambarBlog) ?>"
+                                    alt="<?= e($artikelBlog['judul']) ?>"
+                                    loading="lazy"
+                                    onerror="this.style.display='none'">
+                            <?php endif; ?>
+                            <span class="home-blog-category">
+                                <?= e($artikelBlog['kategori']) ?>
+                            </span>
+                        </div>
+
+                        <div class="home-blog-body">
+                            <div class="home-blog-meta">
+                                <span>
+                                    <i class="far fa-calendar"></i>
+                                    <?= e($tanggalBlog) ?>
+                                </span>
+                            </div>
+
+                            <h3><?= e($artikelBlog['judul']) ?></h3>
+
+                            <p class="home-blog-excerpt">
+                                <?= e($artikelBlog['ringkasan']) ?>
+                            </p>
+
+                            <span class="home-blog-more">
+                                Baca selengkapnya
+                                <i class="fas fa-arrow-right"></i>
+                            </span>
+                        </div>
+                    </a>
+                <?php endforeach; ?>
+            <?php else: ?>
+                <div class="home-blog-empty">
+                    Belum ada artikel yang diterbitkan.
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <div class="home-blog-footer">
+            <a href="blog.php" class="home-blog-all">
+                Lihat Semua Artikel
+                <i class="fas fa-arrow-right"></i>
+            </a>
+        </div>
+    </section>
+
+    <!-- FAQ SECTION TOKU COFFEE -->
+    <section class="faq-section" id="faq">
+
+        <div class="faq-header">
+            <span class="faq-label">
+                <i class="fas fa-circle-question"></i>
+                Pusat Bantuan
+            </span>
+
+            <h2>Pertanyaan <span>Umum</span></h2>
+
+            <p>
+                Temukan jawaban atas pertanyaan seputar pemesanan,
+                pembayaran, pengiriman, dan layanan Toku Coffee.
+            </p>
+        </div>
+
+        <div class="faq-list">
+
+            <div class="faq-item">
+                <button class="faq-question">
+                    Bagaimana cara memesan produk di Toku Coffee?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    Pilih produk yang kamu inginkan, tambahkan ke keranjang,
+                    kemudian lanjutkan ke checkout. Isi informasi pesanan
+                    dan pilih metode pengiriman sebelum melakukan pembayaran.
+                </div>
+            </div>
+
+            <div class="faq-item">
+                <button class="faq-question">
+                    Apakah harus login untuk melakukan pemesanan?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    Ya, pelanggan harus login terlebih dahulu agar dapat
+                    menggunakan fitur keranjang, checkout, pembayaran,
+                    dan melihat riwayat pesanan.
+                </div>
+            </div>
+
+            <div class="faq-item">
+                <button class="faq-question">
+                    Metode pembayaran apa saja yang tersedia?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    Pilihan metode pembayaran dapat dilihat pada halaman
+                    checkout atau pembayaran. Silakan pilih metode yang
+                    tersedia pada sistem Toku Coffee.
+                </div>
+            </div>
+
+            <div class="faq-item">
+                <button class="faq-question">
+                    Bagaimana jika pembayaran belum terkonfirmasi?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    Periksa status pembayaran melalui halaman detail pesanan.
+                    Jika pembayaran sudah dilakukan tetapi belum terkonfirmasi,
+                    silakan hubungi pihak Toku Coffee dengan menyertakan
+                    nomor pesanan.
+                </div>
+            </div>
+
+            <div class="faq-item">
+                <button class="faq-question">
+                    Apakah Toku Coffee menyediakan layanan Delivery?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    Ya, pelanggan dapat memilih layanan Delivery jika tersedia.
+                    Biaya pengiriman akan ditampilkan sebelum pesanan dikonfirmasi.
+                </div>
+            </div>
+
+            <div class="faq-item">
+                <button class="faq-question">
+                    Apakah tersedia pilihan Take Away?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    Ya, pelanggan dapat memilih Take Away pada halaman checkout
+                    untuk mengambil pesanan secara langsung.
+                </div>
+            </div>
+
+            <div class="faq-item">
+                <button class="faq-question">
+                    Bagaimana cara melihat status pesanan?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    Pelanggan dapat membuka menu Akun Saya atau halaman
+                    detail pesanan untuk melihat status dan perkembangan pesanan.
+                </div>
+            </div>
+
+            <div class="faq-item">
+                <button class="faq-question">
+                    Apakah pesanan dapat dibatalkan?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    Pembatalan dapat dilakukan sesuai status dan ketentuan
+                    pesanan yang berlaku. Periksa halaman detail pesanan
+                    untuk mengetahui apakah opsi pembatalan tersedia.
+                </div>
+            </div>
+
+            <div class="faq-item">
+                <button class="faq-question">
+                    Bagaimana cara menggunakan kode promo?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    Masukkan kode promo pada bagian promo di halaman checkout.
+                    Pastikan kode promo masih berlaku dan memenuhi persyaratan
+                    minimum transaksi.
+                </div>
+            </div>
+
+            <div class="faq-item">
+                <button class="faq-question">
+                    Bagaimana cara mengubah informasi akun?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    Buka menu Akun Saya untuk melihat dan mengelola
+                    informasi akun pelanggan yang tersedia.
+                </div>
+            </div>
+
+        </div>
+
+        <div class="faq-contact">
+            <h3>Masih Ada Pertanyaan?</h3>
+            <p>
+                Tim Toku Coffee siap membantu memberikan informasi
+                dan pelayanan terbaik untuk pelanggan.
+            </p>
+            <a href="mailto:hallo@tokucoffee.id" class="faq-contact-btn">
+                <i class="fas fa-envelope"></i> Hubungi Kami
+            </a>
+        </div>
+
+    </section>
+
+    <script>
+        // FAQ Accordion
+        document.querySelectorAll('.faq-question').forEach(button => {
+            button.addEventListener('click', function() {
+                const answer = this.nextElementSibling;
+                const isOpen = answer.classList.contains('show');
+
+                document.querySelectorAll('.faq-answer').forEach(item => {
+                    item.classList.remove('show');
+                });
+
+                document.querySelectorAll('.faq-question').forEach(item => {
+                    item.classList.remove('active');
+                });
+
+                if (!isOpen) {
+                    answer.classList.add('show');
+                    this.classList.add('active');
+                }
+            });
+        });
+    </script>
+
+    <section class="terms-section" id="terms">
+        <div class="terms-container">
+            <div class="terms-heading">
+                <span>SERVICE INFORMATION</span>
+                <h2>Syarat dan Ketentuan</h2>
+                <p>
+                    Silakan membaca syarat dan ketentuan berikut sebelum
+                    melakukan pemesanan di Toku Coffee.
+                </p>
+            </div>
+
+            <div class="terms-content">
+                <article class="terms-item">
+                    <h3>1. Ketentuan Umum</h3>
+                    <p>
+                        Dengan menggunakan layanan Toku Coffee, pelanggan
+                        dianggap telah membaca dan menyetujui seluruh
+                        ketentuan yang berlaku.
+                    </p>
+                </article>
+
+                <article class="terms-item">
+                    <h3>2. Pemesanan Produk</h3>
+                    <p>
+                        Pelanggan wajib memastikan produk, jumlah pesanan,
+                        alamat pengiriman, dan informasi kontak sudah benar
+                        sebelum menyelesaikan pemesanan.
+                    </p>
+                </article>
+
+                <article class="terms-item">
+                    <h3>3. Pembayaran</h3>
+                    <p>
+                        Pelanggan wajib menyelesaikan pembayaran sesuai
+                        metode yang tersedia pada halaman checkout.
+                        Pesanan akan diproses setelah pembayaran
+                        terkonfirmasi sesuai metode yang dipilih.
+                    </p>
+                </article>
+
+                <article class="terms-item">
+                    <h3>4. Pengiriman dan Take Away</h3>
+                    <p>
+                        Untuk pesanan Delivery, pelanggan harus memberikan
+                        alamat yang lengkap dan benar. Untuk Take Away,
+                        pelanggan dapat mengambil pesanan sesuai informasi
+                        yang diberikan oleh Toku Coffee.
+                    </p>
+                </article>
+
+                <article class="terms-item">
+                    <h3>5. Pembatalan Pesanan</h3>
+                    <p>
+                        Permintaan pembatalan dapat diajukan kepada pihak
+                        Toku Coffee. Persetujuan pembatalan dan pengembalian
+                        dana mengikuti status pesanan serta kebijakan yang
+                        berlaku.
+                    </p>
+                </article>
+
+                <article class="terms-item">
+                    <h3>6. Promo dan Diskon</h3>
+                    <p>
+                        Setiap promo memiliki syarat dan ketentuan tersendiri,
+                        seperti kode promo, minimum transaksi, dan batas
+                        potongan harga. Promo tidak dapat digunakan apabila
+                        sudah melewati masa berlakunya.
+                    </p>
+                </article>
+
+                <article class="terms-item">
+                    <h3>7. Akun Pelanggan</h3>
+                    <p>
+                        Pelanggan bertanggung jawab menjaga kerahasiaan
+                        informasi akun dan wajib memberikan data yang benar
+                        saat melakukan pendaftaran.
+                    </p>
+                </article>
+
+                <article class="terms-item">
+                    <h3>8. Perubahan Ketentuan</h3>
+                    <p>
+                        Toku Coffee dapat memperbarui syarat dan ketentuan
+                        apabila diperlukan. Perubahan akan ditampilkan
+                        melalui halaman website.
+                    </p>
+                </article>
+            </div>
+
+            <div class="terms-contact">
+                <h3>Masih Ada Pertanyaan?</h3>
+                <p>Hubungi kami jika membutuhkan informasi lebih lanjut.</p>
+                <a href="mailto:hallo@tokucoffee.id">
+                    <i class="fas fa-envelope"></i> hallo@tokucoffee.id
+                </a>
+            </div>
+        </div>
+    </section>
 
     <!-- =====================================================
          FOOTER
@@ -3319,6 +2432,40 @@ unset($produkRatingItem);
             <div class="box">
 
                 <h3>
+                    bantuan
+                </h3>
+
+                <a href="syarat-ketentuan.php">
+                    <i class="fas fa-file-contract"></i>
+                    Syarat &amp; Ketentuan
+                </a>
+
+                <a href="kebijakan-privasi.php">
+                    <i class="fas fa-shield-halved"></i>
+                    Kebijakan Privasi
+                </a>
+
+                <a href="delivery-cod.php">
+                    <i class="fas fa-motorcycle"></i>
+                    Delivery &amp; COD
+                </a>
+
+                <a href="retur.php">
+                    <i class="fas fa-rotate-left"></i>
+                    Retur &amp; Penukaran
+                </a>
+
+                <a href="wishlist.php">
+                    <i class="fas fa-heart"></i>
+                    Wishlist
+                </a>
+
+            </div>
+
+
+            <div class="box">
+
+                <h3>
                     hubungi kami
                 </h3>
 
@@ -3358,35 +2505,119 @@ unset($produkRatingItem);
         </div>
 
     </section>
-
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
+        const wishlistPopup = document.getElementById('wishlistPopup');
+        const wishlistPopupClose = document.getElementById('wishlistPopupClose');
+        const wishlistPopupLater = document.getElementById('wishlistPopupLater');
 
-            const profileBtn = document.getElementById('userProfileBtn');
-            const dropdown = document.getElementById('userDropdown');
+        function openWishlistPopup() {
+            if (!wishlistPopup) return;
 
-            if (profileBtn && dropdown) {
+            wishlistPopup.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        }
 
-                profileBtn.addEventListener('click', function(e) {
-                    e.stopPropagation();
+        function closeWishlistPopup() {
+            if (!wishlistPopup) return;
 
-                    dropdown.classList.toggle('active');
+            wishlistPopup.classList.remove('active');
+            document.body.style.overflow = '';
+        }
+
+        if (wishlistPopupClose) {
+            wishlistPopupClose.addEventListener('click', closeWishlistPopup);
+        }
+
+        if (wishlistPopupLater) {
+            wishlistPopupLater.addEventListener('click', closeWishlistPopup);
+        }
+
+        if (wishlistPopup) {
+            wishlistPopup.addEventListener('click', function(e) {
+                if (e.target === wishlistPopup) {
+                    closeWishlistPopup();
+                }
+            });
+        }
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && wishlistPopup?.classList.contains('active')) {
+                closeWishlistPopup();
+            }
+        });
+
+
+
+        document.addEventListener('click', async function(e) {
+
+            const button = e.target.closest('.wishlist-btn');
+
+            if (!button) return;
+
+            e.preventDefault();
+            e.stopPropagation();
+
+            if (button.disabled) return;
+
+            const produkId = button.dataset.id;
+            const icon = button.querySelector('i');
+
+            button.disabled = true;
+
+            const formData = new FormData();
+            formData.append('wishlist_action', 'toggle');
+            formData.append('produk_id', produkId);
+
+            try {
+
+                const response = await fetch(window.location.href, {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
                 });
 
-                document.addEventListener('click', function() {
-                    dropdown.classList.remove('active');
-                });
+                const result = await response.json();
 
-                dropdown.addEventListener('click', function(e) {
-                    e.stopPropagation();
-                });
+                if (!response.ok || !result.success) {
+                    alert(result.message || 'Wishlist gagal diproses.');
+                    return;
+                }
+
+                if (result.status === 'added') {
+
+                    button.classList.add('active');
+                    icon.classList.remove('far');
+                    icon.classList.add('fas');
+
+                    openWishlistPopup();
+
+                } else {
+
+                    button.classList.remove('active');
+                    icon.classList.remove('fas');
+                    icon.classList.add('far');
+
+                    showToast('Produk berhasil dihapus dari Wishlist.');
+
+                }
+
+            } catch (error) {
+
+                console.error('Wishlist error:', error);
+                alert('Terjadi kesalahan saat memproses Wishlist.');
+
+            } finally {
+
+                button.disabled = false;
+
             }
 
         });
     </script>
-    <!-- =====================================================
-         JAVASCRIPT
-    ===================================================== -->
+
+
     <script>
         function copyPromo(kode) {
 
@@ -3410,48 +2641,6 @@ unset($produkRatingItem);
         }
     </script>
     <script>
-        /* =====================================================
-           MOBILE MENU
-        ===================================================== */
-
-        const menuBtn =
-            document.querySelector('#menu-btn');
-
-        const navbar =
-            document.querySelector('.navbar');
-
-        if (menuBtn && navbar) {
-
-            menuBtn.onclick = () => {
-
-                navbar.classList.toggle('active');
-
-                menuBtn.classList.toggle(
-                    'fa-times'
-                );
-
-            };
-
-
-            window.onscroll = () => {
-
-                navbar.classList.remove(
-                    'active'
-                );
-
-                menuBtn.classList.remove(
-                    'fa-times'
-                );
-
-            };
-
-        }
-
-
-        /* =====================================================
-           FILTER PRODUK
-        ===================================================== */
-
         const categoryButtons =
             document.querySelectorAll(
                 '.category-btn'
@@ -3577,10 +2766,6 @@ unset($produkRatingItem);
         }
 
 
-        /* =====================================================
-           DETAIL PRODUK
-        ===================================================== */
-
         const productModal =
             document.querySelector(
                 '#productModal'
@@ -3621,9 +2806,6 @@ unset($produkRatingItem);
                 '#modalStock'
             );
 
-        /* =====================================================
-           RATING PRODUK
-        ===================================================== */
 
         const ratingProductId = document.querySelector('#ratingProductId');
         const ratingForm = document.querySelector('#ratingForm');
@@ -3819,10 +3001,6 @@ unset($produkRatingItem);
                 'click',
                 function(e) {
 
-                    /*
-                     * Jika tombol Tambah ditekan,
-                     * jangan buka modal.
-                     */
 
                     if (
                         e.target.closest(
@@ -3915,8 +3093,6 @@ unset($produkRatingItem);
                     const productId = this.dataset.id || '';
                     ratingProductId.value = productId;
 
-                    // Produk fallback memakai ID teks sehingga tidak dapat
-                    // menyimpan rating ke tabel produk database.
                     if (!/^\d+$/.test(productId)) {
                         ratingForm.style.display = 'none';
                         reviewList.innerHTML =
@@ -3938,10 +3114,6 @@ unset($produkRatingItem);
 
         });
 
-
-        /* =====================================================
-           CLOSE MODAL
-        ===================================================== */
 
         if (modalClose) {
 
@@ -4003,10 +3175,6 @@ unset($produkRatingItem);
         );
 
 
-        /* =====================================================
-           TAMBAH KE KERANJANG
-           AJAX - TANPA RELOAD
-        ===================================================== */
 
         const cartForms =
             document.querySelectorAll(
@@ -4108,7 +3276,6 @@ unset($produkRatingItem);
 
                         if (data.success) {
 
-                            /* UPDATE CART HEADER */
 
                             if (cartCount) {
 
@@ -4124,7 +3291,6 @@ unset($produkRatingItem);
                             }
 
 
-                            /* UPDATE CART FOOTER */
 
                             if (footerCartCount) {
 
@@ -4134,17 +3300,20 @@ unset($produkRatingItem);
                             }
 
 
-                            showToast(
-                                data.message
-                            );
+                            showToast(data.message);
+                            if (data.status === 'added') {
+                                const lihatWishlist = confirm(
+                                    '❤️ Produk berhasil ditambahkan ke Wishlist!\n\nApakah kamu ingin melihat Wishlist sekarang?'
+                                );
 
+                                if (lihatWishlist) {
+                                    window.location.href = 'akun-pelanggan.php#wishlist';
+                                }
+                            }
 
                         } else {
 
-                            showToast(
-                                data.message
-                            );
-
+                            showToast(data.message);
                         }
 
 

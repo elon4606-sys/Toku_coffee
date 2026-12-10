@@ -1960,6 +1960,22 @@ if (!empty($product['created_at'])) {
             Laporan
 
         </a>
+        <a href="../laporan_keuangan.php">
+            <i class="fas fa-scale-balanced"></i>
+            Laporan Keuangan
+        </a>
+        <a href="../crm.php">
+            <i class="fas fa-address-book"></i>
+            CRM
+        </a>
+        <a href="../analitik.php">
+            <i class="fas fa-chart-line"></i>
+            Analitik
+        </a>
+        <a href="../blog_admin.php">
+            <i class="fas fa-newspaper"></i>
+            Blog
+        </a>
 
 
         <div
