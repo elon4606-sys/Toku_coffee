@@ -16,23 +16,19 @@ if (session_status() === PHP_SESSION_NONE) {
    CEK LOGIN
 ========================================================= */
 
-if (!isset($_SESSION['user_id'])) {
+if (empty($_SESSION['user_id'])) {
     header("Location: ../login/login.php");
     exit;
 }
 
 $userId = (int) $_SESSION['user_id'];
-$role   = $_SESSION['role'] ?? '';
+$role = $_SESSION['role'] ?? '';
 
 if ($role !== 'customer') {
     header("Location: ../login/login.php?error=akses_ditolak");
     exit;
 }
-// AMBIL DATA CHECKOUT
-$dataCheckout = $_SESSION['checkout'] ?? [];
 
-// NOMINAL PEMBAYARAN
-$nominalQRIS = (float)($dataCheckout['total'] ?? 0);
 /* =========================================================
    HELPER
 ========================================================= */
@@ -40,23 +36,51 @@ $nominalQRIS = (float)($dataCheckout['total'] ?? 0);
 if (!function_exists('rupiah')) {
     function rupiah($angka)
     {
-        return 'Rp ' . number_format(
-            (float) $angka,
-            0,
-            ',',
-            '.'
-        );
+        return 'Rp ' . number_format((float)$angka, 0, ',', '.');
     }
 }
 
 if (!function_exists('e')) {
     function e($value)
     {
-        return htmlspecialchars(
-            (string) $value,
-            ENT_QUOTES,
-            'UTF-8'
-        );
+        return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+    }
+}
+
+/* =========================================================
+   GENERATOR INVOICE
+========================================================= */
+
+if (!function_exists('generateInvoiceUnik')) {
+    function generateInvoiceUnik($conn)
+    {
+        do {
+            $invoice = 'TOKU-' . date('YmdHis') . '-' .
+                strtoupper(bin2hex(random_bytes(8)));
+
+            $stmt = $conn->prepare("
+                SELECT id
+                FROM pesanan
+                WHERE invoice = ?
+                LIMIT 1
+            ");
+
+            if (!$stmt) {
+                throw new Exception(
+                    'Gagal memeriksa invoice: ' . $conn->error
+                );
+            }
+
+            $stmt->bind_param("s", $invoice);
+            $stmt->execute();
+
+            $result = $stmt->get_result();
+            $exists = $result->num_rows > 0;
+
+            $stmt->close();
+        } while ($exists);
+
+        return $invoice;
     }
 }
 
@@ -78,82 +102,38 @@ $checkout = $_SESSION['checkout'];
    DATA CHECKOUT
 ========================================================= */
 
-$nama = trim(
-    $checkout['nama'] ?? ''
-);
+$nama = trim($checkout['nama'] ?? '');
+$email = trim($checkout['email'] ?? '');
+$telepon = trim($checkout['telepon'] ?? '');
+$kota = trim($checkout['kota'] ?? '');
+$alamat = trim($checkout['alamat'] ?? '');
 
-$email = trim(
-    $checkout['email'] ?? ''
-);
+$tipePesanan = trim($checkout['tipe_pesanan'] ?? 'Delivery');
 
-$telepon = trim(
-    $checkout['telepon'] ?? ''
-);
-
-$kota = trim(
-    $checkout['kota'] ?? ''
-);
-
-$alamat = trim(
-    $checkout['alamat'] ?? ''
-);
-
-/* =========================================================
-   TIPE PESANAN
-========================================================= */
-
-$tipePesanan = trim(
-    $checkout['tipe_pesanan'] ?? 'Delivery'
-);
-
-if (
-    $tipePesanan !== 'Delivery' &&
-    $tipePesanan !== 'Take Away'
-) {
+if (!in_array($tipePesanan, ['Delivery', 'Take Away'], true)) {
     $tipePesanan = 'Delivery';
 }
-
-/* =========================================================
-   METODE PEMBAYARAN
-========================================================= */
 
 $metodePembayaran = trim(
     $checkout['metode_pembayaran'] ?? 'QRIS'
 );
 
-/* =========================================================
-   PROMO
-========================================================= */
+$kodePromo = strtoupper(trim($checkout['kode_promo'] ?? ''));
+$namaPromo = trim($checkout['nama_promo'] ?? '');
 
-$kodePromo = strtoupper(
-    trim(
-        $checkout['kode_promo'] ?? ''
-    )
-);
-
-$namaPromo = trim(
-    $checkout['nama_promo'] ?? ''
-);
-
-$diskonPromo = (float) (
-    $checkout['diskon_promo'] ?? 0
-);
+$diskonPromo = (float)($checkout['diskon_promo'] ?? 0);
 
 /* =========================================================
    ONGKIR
 ========================================================= */
 
 if ($tipePesanan === 'Delivery') {
-
-    $ongkir = (float) (
-        $checkout['ongkir'] ?? 10000
-    );
+    $ongkir = (float)($checkout['ongkir'] ?? 10000);
 
     if ($ongkir <= 0) {
         $ongkir = 10000;
     }
 } else {
-
     $ongkir = 0;
 }
 
@@ -166,74 +146,44 @@ if (
     !is_array($_SESSION['keranjang']) ||
     empty($_SESSION['keranjang'])
 ) {
-    header(
-        "Location: keranjang.php?error=keranjang_kosong"
-    );
+    header("Location: keranjang.php?error=keranjang_kosong");
     exit;
 }
 
 /* =========================================================
-   AMBIL PRODUK
+   AMBIL ID PRODUK
 ========================================================= */
 
 $idProdukList = [];
 
-foreach (
-    $_SESSION['keranjang'] as $item
-) {
+foreach ($_SESSION['keranjang'] as $item) {
+    $id = (int)($item['id'] ?? 0);
+    $qty = (int)($item['qty'] ?? 0);
 
-    $id = (int) (
-        $item['id'] ?? 0
-    );
-
-    $qty = (int) (
-        $item['qty'] ?? 0
-    );
-
-    if (
-        $id > 0 &&
-        $qty > 0
-    ) {
+    if ($id > 0 && $qty > 0) {
         $idProdukList[] = $id;
     }
 }
 
-$idProdukList = array_values(
-    array_unique($idProdukList)
-);
+$idProdukList = array_values(array_unique($idProdukList));
 
 if (empty($idProdukList)) {
-
-    header(
-        "Location: keranjang.php?error=produk_tidak_valid"
-    );
-
+    header("Location: keranjang.php?error=produk_tidak_valid");
     exit;
 }
 
 /* =========================================================
-   QUERY PRODUK
+   AMBIL PRODUK DARI DATABASE
 ========================================================= */
 
 $produkCheckout = [];
+$dataProdukDB = [];
 
 $subtotal = 0;
-
 $totalItem = 0;
 
-$placeholders = implode(
-    ',',
-    array_fill(
-        0,
-        count($idProdukList),
-        '?'
-    )
-);
-
-$types = str_repeat(
-    'i',
-    count($idProdukList)
-);
+$placeholders = implode(',', array_fill(0, count($idProdukList), '?'));
+$types = str_repeat('i', count($idProdukList));
 
 $sqlProduk = "
     SELECT
@@ -246,59 +196,36 @@ $sqlProduk = "
         p.status,
         k.nama_kategori
     FROM produk p
-    LEFT JOIN kategori k
-        ON k.id = p.kategori_id
+    LEFT JOIN kategori k ON k.id = p.kategori_id
     WHERE p.id IN ($placeholders)
       AND p.status = 'aktif'
 ";
 
-$stmtProduk = $conn->prepare(
-    $sqlProduk
-);
+$stmtProduk = $conn->prepare($sqlProduk);
 
 if (!$stmtProduk) {
-    die("Gagal mengambil produk: " .
-        e($conn->error));
+    die("Gagal mengambil produk: " . e($conn->error));
 }
 
-$stmtProduk->bind_param(
-    $types,
-    ...$idProdukList
-);
-
+$stmtProduk->bind_param($types, ...$idProdukList);
 $stmtProduk->execute();
 
 $resultProduk = $stmtProduk->get_result();
 
-$dataProdukDB = [];
-
-if ($resultProduk) {
-
-    while (
-        $row = $resultProduk->fetch_assoc()
-    ) {
-
-        $dataProdukDB[(int) $row['id']] = $row;
-    }
+while ($row = $resultProduk->fetch_assoc()) {
+    $dataProdukDB[(int)$row['id']] = $row;
 }
 
 $stmtProduk->close();
 
 /* =========================================================
-   GABUNG PRODUK DENGAN KERANJANG
+   GABUNG PRODUK DAN KERANJANG
 ========================================================= */
 
-foreach (
-    $_SESSION['keranjang'] as $item
-) {
+foreach ($_SESSION['keranjang'] as $item) {
 
-    $id = (int) (
-        $item['id'] ?? 0
-    );
-
-    $qty = (int) (
-        $item['qty'] ?? 0
-    );
+    $id = (int)($item['id'] ?? 0);
+    $qty = (int)($item['qty'] ?? 0);
 
     if (
         $id <= 0 ||
@@ -310,226 +237,295 @@ foreach (
 
     $produk = $dataProdukDB[$id];
 
-    $harga = (float) (
-        $produk['harga'] ?? 0
-    );
-
+    $harga = (float)($produk['harga'] ?? 0);
     $jumlah = $harga * $qty;
 
-    /* =====================================================
-       GAMBAR
-    ===================================================== */
+    /* -----------------------------------------
+       NORMALISASI GAMBAR PRODUK
+    ----------------------------------------- */
 
-    $gambar = trim(
-        $produk['gambar'] ?? ''
-    );
+    $gambar = trim((string)($produk['gambar'] ?? ''));
 
-    if ($gambar !== '') {
-
-        if (
-            preg_match(
-                '/^https?:\/\//i',
-                $gambar
-            )
-        ) {
-
-            // URL
-
-        } elseif (
-            strpos(
-                $gambar,
-                '../upload/'
-            ) === 0
-        ) {
-
-            // Sudah benar
-
-        } elseif (
-            strpos(
-                $gambar,
-                'upload/'
-            ) === 0
-        ) {
-
-            $gambar =
-                '../' . $gambar;
-        } else {
-
-            $gambar =
-                '../upload/' .
-                basename($gambar);
-        }
+    if ($gambar === '') {
+        $gambar = '../upload/toku-americano.png';
+    } elseif (preg_match('/^https?:\/\//i', $gambar)) {
+        // URL gambar eksternal, gunakan apa adanya.
+    } elseif (strpos($gambar, '../') === 0) {
+        // Path relatif yang sudah benar.
+    } elseif (strpos($gambar, 'upload/') === 0) {
+        $gambar = '../' . $gambar;
     } else {
-
-        $gambar =
-            '../upload/toku-americano.png';
+        $gambar = '../upload/' . basename($gambar);
     }
 
-    /* =====================================================
-       KATEGORI
-    ===================================================== */
+    /* -----------------------------------------
+       KATEGORI PRODUK
+    ----------------------------------------- */
 
     $kategoriDB = strtolower(
-        trim(
-            $produk['nama_kategori']
-                ?? ''
-        )
+        trim($produk['nama_kategori'] ?? '')
     );
 
     if ($kategoriDB === 'kopi') {
-
         $kategori = 'Kopi';
     } elseif (
-        $kategoriDB === 'minuman' ||
-        $kategoriDB === 'non coffee' ||
-        $kategoriDB === 'non-kopi' ||
-        $kategoriDB === 'non kopi'
+        in_array(
+            $kategoriDB,
+            ['minuman', 'non coffee', 'non-kopi', 'non kopi'],
+            true
+        )
     ) {
-
         $kategori = 'Non-Kopi';
     } else {
-
-        $kategori =
-            $produk['nama_kategori']
-            ?? 'Umum';
+        $kategori = $produk['nama_kategori'] ?? 'Umum';
     }
 
     $produkCheckout[] = [
-
-        'id' =>
-        $id,
-
-        'nama_produk' =>
-        $produk['nama_produk'],
-
-        'harga' =>
-        $harga,
-
-        'qty' =>
-        $qty,
-
-        'jumlah' =>
-        $jumlah,
-
-        'gambar' =>
-        $gambar,
-
-        'kategori' =>
-        $kategori
+        'id' => $id,
+        'nama_produk' => $produk['nama_produk'],
+        'harga' => $harga,
+        'qty' => $qty,
+        'jumlah' => $jumlah,
+        'gambar' => $gambar,
+        'kategori' => $kategori
     ];
 
     $subtotal += $jumlah;
-
     $totalItem += $qty;
 }
 
-/* =========================================================
-   VALIDASI PRODUK
-========================================================= */
-
 if (empty($produkCheckout)) {
-
-    $_SESSION['keranjang'] = [];
-
-    header(
-        "Location: keranjang.php?error=produk_tidak_valid"
-    );
-
+    header("Location: keranjang.php?error=produk_tidak_valid");
     exit;
 }
 
 /* =========================================================
-   BATASI DISKON
+   HITUNG TOTAL
 ========================================================= */
 
-$diskonPromo = min(
-    max(
-        0,
-        $diskonPromo
-    ),
-    $subtotal
-);
+$diskonPromo = min(max(0, $diskonPromo), $subtotal);
 
+$totalSetelahDiskon = max(0, $subtotal - $diskonPromo);
 
-$totalSetelahDiskon =
-    max(
-        0,
-        $subtotal - $diskonPromo
-    );
+$totalBayar = (float)round($totalSetelahDiskon + $ongkir);
 
-$totalBayar =
-    $totalSetelahDiskon + $ongkir;
-$totalBayar = (float) round($totalBayar);
+/* =========================================================
+   INVOICE
+========================================================= */
 
+$invoice = trim($checkout['invoice'] ?? '');
 
-$invoice = trim(
-    $checkout['invoice'] ?? ''
-);
+if ($invoice !== '') {
 
-if ($invoice === '') {
+    $stmtCekInvoice = $conn->prepare("
+        SELECT id, user_id, status_pembayaran
+        FROM pesanan
+        WHERE invoice = ?
+        LIMIT 1
+    ");
 
-    $invoice =
-        'TOKU-' .
-        date('YmdHis') .
-        '-' .
-        strtoupper(
-            substr(
-                bin2hex(
-                    random_bytes(3)
-                ),
-                0,
-                6
-            )
+    if (!$stmtCekInvoice) {
+        die("Gagal memeriksa invoice: " . e($conn->error));
+    }
+
+    $stmtCekInvoice->bind_param("s", $invoice);
+    $stmtCekInvoice->execute();
+
+    $pesananLama = $stmtCekInvoice->get_result()->fetch_assoc();
+
+    $stmtCekInvoice->close();
+
+    if ($pesananLama) {
+
+        $pemilikPesanan = (int)$pesananLama['user_id'];
+        $statusLama = strtolower(
+            trim($pesananLama['status_pembayaran'] ?? '')
         );
+
+        if ($pemilikPesanan === $userId) {
+
+            if (in_array($statusLama, ['menunggu', 'pending'], true)) {
+
+                $_SESSION['midtrans_pending'] = [
+                    'invoice' => $invoice,
+                    'pesanan_id' => (int)$pesananLama['id']
+                ];
+
+                header(
+                    "Location: menunggu-pembayaran.php?invoice=" .
+                        urlencode($invoice)
+                );
+                exit;
+            }
+
+            if ($statusLama === 'lunas') {
+
+                header(
+                    "Location: detail-pesanan.php?id=" .
+                        (int)$pesananLama['id'] .
+                        "&payment=success"
+                );
+                exit;
+            }
+        }
+
+        $invoice = generateInvoiceUnik($conn);
+    }
+} else {
+    $invoice = generateInvoiceUnik($conn);
+}
+
+$_SESSION['checkout']['invoice'] = $invoice;
+
+/* =========================================================
+   CEK TRANSAKSI PENDING
+========================================================= */
+
+$pendingSession = $_SESSION['midtrans_pending'] ?? [];
+
+$isPendingPayment = (
+    !empty($pendingSession['invoice']) &&
+    hash_equals((string)$pendingSession['invoice'], $invoice)
+);
+
+$paymentData = [];
+$statusPembayaranSaatIni = '';
+$pesananIdPending = 0;
+
+if ($isPendingPayment) {
+
+    $stmtPending = $conn->prepare("
+        SELECT
+            id,
+            total,
+            metode_pembayaran,
+            payment_id,
+            qris_string,
+            midtrans_transaction_id,
+            midtrans_transaction_status,
+            status_pembayaran
+        FROM pesanan
+        WHERE invoice = ?
+          AND user_id = ?
+        LIMIT 1
+    ");
+
+    if (!$stmtPending) {
+        die("Gagal mengambil transaksi: " . e($conn->error));
+    }
+
+    $stmtPending->bind_param("si", $invoice, $userId);
+    $stmtPending->execute();
+
+    $dataPending = $stmtPending->get_result()->fetch_assoc();
+
+    $stmtPending->close();
+
+    if ($dataPending) {
+
+        $pesananIdPending = (int)$dataPending['id'];
+        $totalBayar = (float)$dataPending['total'];
+
+        $metodePembayaran = trim(
+            (string)$dataPending['metode_pembayaran']
+        );
+
+        $paymentData = json_decode(
+            (string)($dataPending['qris_string'] ?? ''),
+            true
+        ) ?: [];
+
+        $paymentData['payment_id'] = (string)(
+            $dataPending['payment_id'] ?? ''
+        );
+
+        $paymentData['transaction_id'] = (string)(
+            $dataPending['midtrans_transaction_id'] ?? ''
+        );
+
+        $paymentData['transaction_status'] = (string)(
+            $dataPending['midtrans_transaction_status'] ?? ''
+        );
+
+        $statusPembayaranSaatIni = trim(
+            (string)($dataPending['status_pembayaran'] ?? 'Menunggu')
+        );
+    } else {
+
+        $isPendingPayment = false;
+        unset($_SESSION['midtrans_pending']);
+    }
+
+    if (
+        $isPendingPayment &&
+        strtolower($statusPembayaranSaatIni) === 'lunas'
+    ) {
+
+        $_SESSION['keranjang'] = [];
+
+        unset(
+            $_SESSION['checkout'],
+            $_SESSION['promo_code'],
+            $_SESSION['promo_name'],
+            $_SESSION['promo_discount'],
+            $_SESSION['midtrans_pending']
+        );
+
+        header(
+            "Location: detail-pesanan.php?id=" .
+                $pesananIdPending .
+                "&payment=success"
+        );
+        exit;
+    }
 }
 
 /* =========================================================
-   ERROR
+   PROSES PEMBAYARAN
 ========================================================= */
 
 $errorPembayaran = '';
 
-
 if (
+    !$isPendingPayment &&
     $_SERVER['REQUEST_METHOD'] === 'POST' &&
-    (
-        $_POST['action'] ?? ''
-    ) === 'konfirmasi_pembayaran'
+    ($_POST['action'] ?? '') === 'konfirmasi_pembayaran'
 ) {
 
-    $metodePembayaran =
-        trim(
-            $_POST['metode_pembayaran']
-                ?? $metodePembayaran
-        );
+    $metodePembayaran = trim(
+        $_POST['metode_pembayaran'] ?? $metodePembayaran
+    );
 
-    $metodeValid = [
-        'QRIS',
-        'Transfer Bank',
-        'E-Wallet'
-    ];
+    $metodeValid = ['QRIS', 'Transfer Bank', 'E-Wallet'];
 
-    if (
-        !in_array(
-            $metodePembayaran,
-            $metodeValid,
-            true
-        )
-    ) {
+    $bankDipilih = strtolower(
+        trim($_POST['bank'] ?? 'bca')
+    );
 
-        $errorPembayaran =
-            'Silakan pilih metode pembayaran.';
+    $bankValid = ['bca', 'bni', 'bri', 'permata', 'cimb'];
+
+    if (!in_array($bankDipilih, $bankValid, true)) {
+        $bankDipilih = 'bca';
+    }
+
+    if (!in_array($metodePembayaran, $metodeValid, true)) {
+
+        $errorPembayaran = 'Silakan pilih metode pembayaran.';
     } else {
 
         try {
 
             $conn->begin_transaction();
 
+            /* -------------------------------------
+               CEK STOK
+            ------------------------------------- */
+
             $stmtCekStok = $conn->prepare("
                 SELECT stok
                 FROM produk
                 WHERE id = ?
-                AND status = 'aktif'
+                  AND status = 'aktif'
                 FOR UPDATE
             ");
 
@@ -539,48 +535,57 @@ if (
 
             foreach ($produkCheckout as $produk) {
 
-                $produkId = (int) $produk['id'];
-                $jumlahProduk = (int) $produk['qty'];
+                $produkId = (int)$produk['id'];
+                $jumlahProduk = (int)$produk['qty'];
 
                 $stmtCekStok->bind_param("i", $produkId);
                 $stmtCekStok->execute();
 
-                $resultStok = $stmtCekStok->get_result();
-                $dataStok = $resultStok->fetch_assoc();
+                $dataStok = $stmtCekStok->get_result()->fetch_assoc();
 
                 if (!$dataStok) {
                     throw new Exception(
-                        'Produk ' . $produk['nama_produk'] . ' tidak tersedia.'
+                        'Produk ' . $produk['nama_produk'] .
+                            ' tidak tersedia.'
                     );
                 }
 
-                if ((int) $dataStok['stok'] < $jumlahProduk) {
+                if ((int)$dataStok['stok'] < $jumlahProduk) {
                     throw new Exception(
                         'Stok ' . $produk['nama_produk'] .
-                            ' tidak mencukupi. Stok tersedia: ' .
-                            (int) $dataStok['stok']
+                            ' tidak mencukupi.'
                     );
                 }
             }
 
             $stmtCekStok->close();
 
+            /* -------------------------------------
+               INSERT PESANAN
+            ------------------------------------- */
+
             $sqlPesanan = "
-               INSERT INTO pesanan
-                (user_id, invoice, total, metode_pembayaran, tipe_pesanan, kota, alamat_pengiriman, ongkir, status, status_pembayaran)
+                INSERT INTO pesanan
+                (
+                    user_id,
+                    invoice,
+                    total,
+                    metode_pembayaran,
+                    tipe_pesanan,
+                    kota,
+                    alamat_pengiriman,
+                    ongkir,
+                    status,
+                    status_pembayaran
+                )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu', 'Menunggu')
             ";
 
-            $stmtPesanan =
-                $conn->prepare(
-                    $sqlPesanan
-                );
+            $stmtPesanan = $conn->prepare($sqlPesanan);
 
             if (!$stmtPesanan) {
-
                 throw new Exception(
-                    'Gagal menyiapkan pesanan: ' .
-                        $conn->error
+                    'Gagal menyiapkan pesanan: ' . $conn->error
                 );
             }
 
@@ -598,35 +603,31 @@ if (
 
             if (!$stmtPesanan->execute()) {
                 throw new Exception(
-                    'Gagal menyimpan pesanan: ' .
-                        $stmtPesanan->error
+                    'Gagal menyimpan pesanan: ' . $stmtPesanan->error
                 );
             }
 
-
-
-            $pesananId = (int) $conn->insert_id;
-
+            $pesananId = (int)$conn->insert_id;
             $stmtPesanan->close();
 
+            /* -------------------------------------
+               INSERT PEMBAYARAN
+            ------------------------------------- */
 
-            $sqlPembayaran = "
-    INSERT INTO pembayaran
-    (
-        pesanan_id,
-        metode_pembayaran,
-        jumlah,
-        status
-    )
-    VALUES (?, ?, ?, 'Menunggu')
-";
-
-            $stmtPembayaran = $conn->prepare($sqlPembayaran);
+            $stmtPembayaran = $conn->prepare("
+                INSERT INTO pembayaran
+                (
+                    pesanan_id,
+                    metode_pembayaran,
+                    jumlah,
+                    status
+                )
+                VALUES (?, ?, ?, 'Menunggu')
+            ");
 
             if (!$stmtPembayaran) {
                 throw new Exception(
-                    'Gagal menyiapkan data pembayaran: ' .
-                        $conn->error
+                    'Gagal menyiapkan pembayaran: ' . $conn->error
                 );
             }
 
@@ -639,40 +640,39 @@ if (
 
             if (!$stmtPembayaran->execute()) {
                 throw new Exception(
-                    'Gagal menyimpan data pembayaran: ' .
-                        $stmtPembayaran->error
+                    'Gagal menyimpan pembayaran: ' . $stmtPembayaran->error
                 );
             }
 
             $stmtPembayaran->close();
 
-            $sqlDetail = "
-    INSERT INTO detail_pesanan
-    (
-        pesanan_id,
-        produk_id,
-        jumlah,
-        harga,
-        subtotal
-    )
-    VALUES (?, ?, ?, ?, ?)
-";
+            /* -------------------------------------
+               INSERT DETAIL PESANAN
+            ------------------------------------- */
 
-            $stmtDetail = $conn->prepare($sqlDetail);
+            $stmtDetail = $conn->prepare("
+                INSERT INTO detail_pesanan
+                (
+                    pesanan_id,
+                    produk_id,
+                    jumlah,
+                    harga,
+                    subtotal
+                )
+                VALUES (?, ?, ?, ?, ?)
+            ");
 
             if (!$stmtDetail) {
                 throw new Exception(
-                    'Gagal menyiapkan detail pesanan: ' .
-                        $conn->error
+                    'Gagal menyiapkan detail pesanan: ' . $conn->error
                 );
             }
 
             foreach ($produkCheckout as $produk) {
 
-                $produkId = (int) $produk['id'];
-                $jumlahProduk = (int) $produk['qty'];
-                $hargaProduk = (float) $produk['harga'];
-
+                $produkId = (int)$produk['id'];
+                $jumlahProduk = (int)$produk['qty'];
+                $hargaProduk = (float)$produk['harga'];
                 $subtotalProduk = $hargaProduk * $jumlahProduk;
 
                 $stmtDetail->bind_param(
@@ -686,20 +686,23 @@ if (
 
                 if (!$stmtDetail->execute()) {
                     throw new Exception(
-                        'Gagal menyimpan detail pesanan: ' .
-                            $stmtDetail->error
+                        'Gagal menyimpan detail: ' . $stmtDetail->error
                     );
                 }
             }
 
             $stmtDetail->close();
 
+            /* -------------------------------------
+               KURANGI STOK
+            ------------------------------------- */
+
             $stmtKurangiStok = $conn->prepare("
-    UPDATE produk
-    SET stok = stok - ?
-    WHERE id = ?
-      AND stok >= ?
-");
+                UPDATE produk
+                SET stok = stok - ?
+                WHERE id = ?
+                  AND stok >= ?
+            ");
 
             if (!$stmtKurangiStok) {
                 throw new Exception('Gagal menyiapkan pengurangan stok.');
@@ -707,8 +710,8 @@ if (
 
             foreach ($produkCheckout as $produk) {
 
-                $produkId = (int) $produk['id'];
-                $jumlahProduk = (int) $produk['qty'];
+                $produkId = (int)$produk['id'];
+                $jumlahProduk = (int)$produk['qty'];
 
                 $stmtKurangiStok->bind_param(
                     "iii",
@@ -731,24 +734,29 @@ if (
 
             $stmtKurangiStok->close();
 
-            /* Integrasi inventaris: sinkronkan tabel inventory & mutasi_stok */
+            /* -------------------------------------
+               INVENTORY
+            ------------------------------------- */
+
             if (function_exists('ftInventoryKeluar')) {
                 ftInventoryKeluar($conn, $pesananId);
             }
 
-            $grossAmount = (int) round($totalBayar);
+            /* -------------------------------------
+               MIDTRANS CORE API
+            ------------------------------------- */
+
+            $grossAmount = (int)round($totalBayar);
 
             if ($grossAmount <= 0) {
                 throw new Exception('Total pembayaran tidak valid.');
             }
 
             $paramsMidtrans = [
-
                 'transaction_details' => [
                     'order_id' => $invoice,
                     'gross_amount' => $grossAmount
                 ],
-
                 'customer_details' => [
                     'first_name' => $nama,
                     'email' => $email,
@@ -756,102 +764,175 @@ if (
                 ]
             ];
 
-            $snapResponse = \Midtrans\Snap::createTransaction(
-                $paramsMidtrans
+            if ($metodePembayaran === 'QRIS') {
+
+                $paramsMidtrans['payment_type'] = 'qris';
+                $paramsMidtrans['qris'] = [
+                    'acquirer' => 'gopay'
+                ];
+            } elseif ($metodePembayaran === 'Transfer Bank') {
+
+                if ($bankDipilih === 'permata') {
+
+                    $paramsMidtrans['payment_type'] = 'permata';
+                } else {
+
+                    $paramsMidtrans['payment_type'] = 'bank_transfer';
+
+                    $paramsMidtrans['bank_transfer'] = [
+                        'bank' => $bankDipilih
+                    ];
+                }
+            } else {
+
+                // E-Wallet yang digunakan pada konfigurasi ini adalah GoPay.
+                $paramsMidtrans['payment_type'] = 'gopay';
+            }
+
+            $chargeRaw = \Midtrans\CoreApi::charge($paramsMidtrans);
+
+            $charge = json_decode(
+                json_encode($chargeRaw),
+                true
             );
 
-            $snapToken = $snapResponse->token ?? '';
-            $snapRedirectUrl = $snapResponse->redirect_url ?? '';
-
             if (
-                empty($snapToken) ||
-                empty($snapRedirectUrl)
+                !is_array($charge) ||
+                empty($charge['transaction_id'])
             ) {
                 throw new Exception(
-                    'Midtrans gagal membuat halaman pembayaran.'
+                    'Midtrans tidak mengembalikan detail transaksi yang valid.'
                 );
             }
 
-            $stmtSnap = $conn->prepare("
-    UPDATE pesanan
-    SET snap_token = ?,
-        snap_redirect_url = ?
-    WHERE id = ?
-");
+            $transactionId = (string)$charge['transaction_id'];
 
-            if (!$stmtSnap) {
+            $transactionStatus = (string)(
+                $charge['transaction_status'] ?? 'pending'
+            );
+
+            $paymentId = '';
+
+            $paymentMeta = [
+                'payment_type' => $charge['payment_type'] ?? '',
+                'transaction_id' => $transactionId,
+                'transaction_status' => $transactionStatus,
+                'bank' => $bankDipilih,
+                'qr_url' => '',
+                'deeplink_url' => '',
+                'va_number' => '',
+                'bill_key' => '',
+                'biller_code' => ''
+            ];
+
+            foreach (($charge['actions'] ?? []) as $action) {
+
+                $actionName = $action['name'] ?? '';
+
+                if ($actionName === 'generate-qr-code') {
+                    $paymentMeta['qr_url'] = (string)($action['url'] ?? '');
+                }
+
+                if ($actionName === 'deeplink-redirect') {
+                    $paymentMeta['deeplink_url'] = (string)($action['url'] ?? '');
+                }
+            }
+
+            if (!empty($charge['va_numbers'][0]['va_number'])) {
+
+                $paymentId = (string)$charge['va_numbers'][0]['va_number'];
+            } elseif (!empty($charge['permata_va_number'])) {
+
+                $paymentId = (string)$charge['permata_va_number'];
+            }
+
+            $paymentMeta['va_number'] = $paymentId;
+            $paymentMeta['bill_key'] = (string)($charge['bill_key'] ?? '');
+            $paymentMeta['biller_code'] = (string)($charge['biller_code'] ?? '');
+
+            $paymentMetaJson = json_encode(
+                $paymentMeta,
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+            );
+
+            /* -------------------------------------
+               UPDATE DATA MIDTRANS
+            ------------------------------------- */
+
+            $stmtCore = $conn->prepare("
+                UPDATE pesanan
+                SET
+                    payment_id = ?,
+                    qris_string = ?,
+                    midtrans_transaction_id = ?,
+                    midtrans_transaction_status = ?
+                WHERE id = ?
+            ");
+
+            if (!$stmtCore) {
                 throw new Exception(
-                    'Gagal menyiapkan penyimpanan token Midtrans.'
+                    'Gagal menyiapkan detail pembayaran: ' . $conn->error
                 );
             }
 
-            $stmtSnap->bind_param(
-                "ssi",
-                $snapToken,
-                $snapRedirectUrl,
+            $stmtCore->bind_param(
+                "ssssi",
+                $paymentId,
+                $paymentMetaJson,
+                $transactionId,
+                $transactionStatus,
                 $pesananId
             );
 
-            if (!$stmtSnap->execute()) {
+            if (!$stmtCore->execute()) {
                 throw new Exception(
-                    'Gagal menyimpan token pembayaran.'
+                    'Gagal menyimpan detail pembayaran: ' . $stmtCore->error
                 );
             }
 
-            $stmtSnap->close();
+            $stmtCore->close();
 
+            /* -------------------------------------
+               COMMIT
+            ------------------------------------- */
 
             $conn->commit();
 
-            $_SESSION['keranjang'] = [];
+            $_SESSION['midtrans_pending'] = [
+                'invoice' => $invoice,
+                'pesanan_id' => $pesananId
+            ];
 
-
-            unset(
-                $_SESSION['checkout']
+            header(
+                "Location: menunggu-pembayaran.php?invoice=" .
+                    urlencode($invoice)
             );
-
-            unset(
-                $_SESSION['promo_code'],
-                $_SESSION['promo_name'],
-                $_SESSION['promo_discount']
-            );
-            header("Location: " . $snapRedirectUrl);
             exit;
         } catch (Throwable $e) {
 
             $conn->rollback();
 
-            $errorPembayaran =
-                $e->getMessage();
+            $errorPembayaran = $e->getMessage();
         }
     }
 }
 
-?>
+/* =========================================================
+   URL GAMBAR AMAN
+========================================================= */
 
+?>
 <!DOCTYPE html>
 <html lang="id">
 
 <head>
-
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0">
+    <title>Pembayaran - Toku Coffee</title>
 
-    <title>
-        Pembayaran - Toku Coffee
-    </title>
-
-    <link
-        rel="preconnect"
-        href="https://fonts.googleapis.com">
-
-    <link
-        rel="preconnect"
-        href="https://fonts.gstatic.com"
-        crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
     <link
         href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap"
@@ -880,15 +961,10 @@ if (
             font-family: 'Poppins', sans-serif;
         }
 
-        html {
-            scroll-behavior: smooth;
-        }
-
         body {
             margin: 0;
             background: var(--background);
             color: var(--text);
-            -webkit-font-smoothing: antialiased;
         }
 
         .payment-page {
@@ -924,17 +1000,15 @@ if (
             align-items: center;
             gap: 10px;
             margin: 0 0 24px;
-            color: var(--text);
             font-size: 19px;
             font-weight: 600;
         }
 
         .payment-card h2 i {
             color: var(--primary);
-            font-size: 17px;
         }
 
-        /* QRIS */
+        /* PEMBAYARAN */
 
         .qris-box {
             text-align: center;
@@ -955,14 +1029,10 @@ if (
 
         .qris-box h3 {
             margin: 0 0 7px;
-            color: var(--text);
             font-size: 20px;
-            font-weight: 600;
         }
 
         .qris-box>p {
-            max-width: 390px;
-            margin: 0 auto 20px;
             color: var(--muted);
             font-size: 12px;
             line-height: 1.8;
@@ -978,10 +1048,7 @@ if (
 
         .qris-code h4 {
             margin: 0 0 16px;
-            color: var(--text);
             font-size: 14px;
-            font-weight: 600;
-            letter-spacing: .5px;
         }
 
         .qris-nominal {
@@ -1002,7 +1069,6 @@ if (
             margin: 7px 0;
             color: var(--primary-dark);
             font-size: clamp(22px, 4vw, 29px);
-            font-weight: 700;
             overflow-wrap: anywhere;
         }
 
@@ -1020,25 +1086,6 @@ if (
             border-radius: 8px;
         }
 
-        #qris-dynamic {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 240px;
-            margin: 18px auto;
-            padding: 10px;
-        }
-
-        #qris-dynamic img,
-        #qris-dynamic canvas {
-            display: block;
-            max-width: 100%;
-            height: auto;
-            border-radius: 8px;
-        }
-
-        /* INFO */
-
         .payment-info {
             display: flex;
             align-items: flex-start;
@@ -1055,10 +1102,7 @@ if (
 
         .payment-info i {
             margin-top: 3px;
-            font-size: 14px;
         }
-
-        /* BUTTON */
 
         .btn-confirm {
             width: 100%;
@@ -1075,17 +1119,12 @@ if (
             color: white;
             font-size: 13px;
             font-weight: 600;
+            text-decoration: none;
             cursor: pointer;
-            transition: background .2s ease, transform .2s ease;
         }
 
         .btn-confirm:hover {
             background: var(--primary-dark);
-            transform: translateY(-1px);
-        }
-
-        .btn-confirm:active {
-            transform: scale(.99);
         }
 
         .btn-back {
@@ -1097,16 +1136,28 @@ if (
             color: #737a71;
             font-size: 12px;
             text-decoration: none;
-            transition: color .2s ease;
         }
 
-        .btn-back:hover {
-            color: var(--primary);
+        .error-box {
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
+            margin-bottom: 16px;
+            padding: 13px;
+            background: #fff1f1;
+            border: 1px solid #f0cccc;
+            border-radius: 10px;
+            color: #a94442;
+            font-size: 11px;
+            line-height: 1.6;
         }
 
-        /* ORDER ITEMS */
+        /* RINGKASAN PRODUK */
 
         .order-items {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
             margin-bottom: 20px;
         }
 
@@ -1114,8 +1165,9 @@ if (
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 12px;
-            padding: 13px 0;
+            gap: 14px;
+            width: 100%;
+            padding: 15px 0;
             border-bottom: 1px solid #f0f1ed;
         }
 
@@ -1126,26 +1178,30 @@ if (
         .order-item-left {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 13px;
+            flex: 1;
             min-width: 0;
         }
 
         .order-item-image {
-            width: 55px;
-            height: 55px;
+            width: 68px;
+            height: 68px;
             flex-shrink: 0;
             overflow: hidden;
-            border-radius: 10px;
+            border-radius: 12px;
             background: #f1f2ed;
         }
 
         .order-item-image img {
+            display: block;
             width: 100%;
             height: 100%;
             object-fit: cover;
+            object-position: center;
         }
 
         .order-item-info {
+            flex: 1;
             min-width: 0;
         }
 
@@ -1154,6 +1210,7 @@ if (
             color: var(--text);
             font-size: 12px;
             font-weight: 600;
+            line-height: 1.6;
             overflow-wrap: anywhere;
         }
 
@@ -1162,13 +1219,16 @@ if (
             margin-top: 5px;
             color: var(--muted);
             font-size: 10px;
+            line-height: 1.6;
         }
 
         .order-item-price {
             flex-shrink: 0;
-            color: var(--text);
+            color: var(--primary);
             font-size: 12px;
-            font-weight: 600;
+            font-weight: 700;
+            text-align: right;
+            overflow-wrap: anywhere;
         }
 
         /* DETAIL */
@@ -1184,7 +1244,6 @@ if (
             align-items: center;
             gap: 8px;
             margin-bottom: 13px;
-            color: var(--text);
             font-size: 13px;
             font-weight: 600;
         }
@@ -1215,9 +1274,10 @@ if (
             overflow-wrap: anywhere;
         }
 
-        /* SUMMARY */
+        /* TOTAL */
 
         .summary {
+            width: 100%;
             margin-top: 20px;
             padding-top: 16px;
             border-top: 1px solid var(--border);
@@ -1227,8 +1287,8 @@ if (
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 10px;
-            padding: 8px 0;
+            gap: 12px;
+            padding: 9px 0;
             font-size: 12px;
         }
 
@@ -1239,6 +1299,7 @@ if (
         .summary-row strong {
             color: var(--text);
             font-weight: 600;
+            text-align: right;
         }
 
         .discount {
@@ -1249,14 +1310,13 @@ if (
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 10px;
+            gap: 12px;
             margin-top: 12px;
             padding-top: 17px;
             border-top: 1px dashed #dfe3db;
         }
 
         .total-row span {
-            color: var(--text);
             font-size: 14px;
             font-weight: 600;
         }
@@ -1265,40 +1325,11 @@ if (
             color: var(--primary);
             font-size: 21px;
             font-weight: 700;
-            overflow-wrap: anywhere;
             text-align: right;
+            overflow-wrap: anywhere;
         }
 
-        /* ERROR */
-
-        .error-box {
-            display: flex;
-            align-items: flex-start;
-            gap: 9px;
-            margin-bottom: 16px;
-            padding: 13px;
-            background: #fff1f1;
-            border: 1px solid #f0cccc;
-            border-radius: 10px;
-            color: #a94442;
-            font-size: 11px;
-            line-height: 1.6;
-        }
-
-        /* DELIVERY */
-
-        .delivery-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 5px 9px;
-            border-radius: 6px;
-            background: #f0f3ec;
-            color: var(--primary-dark);
-            font-size: 10px;
-        }
-
-        /* TABLET */
+        /* RESPONSIVE */
 
         @media (max-width: 900px) {
             .payment-page {
@@ -1316,11 +1347,9 @@ if (
             }
         }
 
-        /* MOBILE */
-
         @media (max-width: 600px) {
             .payment-page {
-                padding: 30px 13px 30px;
+                padding: 30px 13px;
             }
 
             .payment-grid {
@@ -1337,42 +1366,26 @@ if (
                 font-size: 16px;
             }
 
-            .qris-icon {
-                width: 56px;
-                height: 56px;
-                font-size: 23px;
+            .order-item {
+                gap: 9px;
+                padding: 13px 0;
             }
 
-            .qris-box h3 {
-                font-size: 18px;
-            }
-
-            .qris-code {
-                padding: 15px 11px;
-            }
-
-            .qris-nominal {
-                padding: 15px 8px;
-            }
-
-            #qris-dynamic {
-                min-height: 210px;
-                padding: 5px;
-            }
-
-            #qris-dynamic img,
-            #qris-dynamic canvas {
-                width: 200px;
-                max-width: 100%;
+            .order-item-left {
+                gap: 10px;
             }
 
             .order-item-image {
-                width: 48px;
-                height: 48px;
+                width: 55px;
+                height: 55px;
             }
 
             .order-item-info strong {
                 font-size: 11px;
+            }
+
+            .order-item-info span {
+                font-size: 9px;
             }
 
             .order-item-price {
@@ -1392,13 +1405,10 @@ if (
                 font-size: 18px;
             }
 
-            .btn-confirm {
-                min-height: 48px;
-                font-size: 12px;
+            .qris-code {
+                padding: 15px 11px;
             }
         }
-
-        /* SMALL MOBILE */
 
         @media (max-width: 360px) {
             .payment-page {
@@ -1410,17 +1420,17 @@ if (
                 padding: 15px 12px;
             }
 
-            .order-item {
-                gap: 7px;
+            .order-item-image {
+                width: 46px;
+                height: 46px;
             }
 
             .order-item-left {
                 gap: 8px;
             }
 
-            .order-item-image {
-                width: 42px;
-                height: 42px;
+            .order-item-price {
+                font-size: 10px;
             }
 
             .total-row strong {
@@ -1428,20 +1438,16 @@ if (
             }
         }
     </style>
-
 </head>
 
 <body>
 
     <section class="payment-page">
-
         <div class="payment-container">
 
             <div class="payment-grid">
 
-                <!-- =================================================
-                 BAGIAN PEMBAYARAN
-            ================================================== -->
+                <!-- PEMBAYARAN -->
 
                 <div class="payment-card">
 
@@ -1451,252 +1457,328 @@ if (
                     </h2>
 
                     <?php if ($errorPembayaran !== ''): ?>
-
                         <div class="error-box">
-
                             <i class="fas fa-circle-exclamation"></i>
-
                             <?= e($errorPembayaran) ?>
-
                         </div>
-
                     <?php endif; ?>
 
+                    <?php if ($isPendingPayment): ?>
 
-                    <div class="qris-box">
+                        <div class="qris-box">
 
-                        <div class="qris-icon">
-                            <i class="fas fa-shield-alt"></i>
-                        </div>
-
-                        <h3>Pembayaran Aman dengan Midtrans</h3>
-
-                        <p>
-                            Pembayaran pesanan Toku Coffee diproses melalui
-                            Midtrans. Kamu dapat memilih metode pembayaran
-                            yang tersedia pada halaman pembayaran berikutnya.
-                        </p>
-
-                        <div class="qris-code">
-
-                            <h4>METODE PEMBAYARAN</h4>
-
-                            <div style="
-            display:flex;
-            justify-content:center;
-            flex-wrap:wrap;
-            gap:12px;
-            margin:18px 0;
-        ">
-
-                                <span><i class="fas fa-qrcode"></i> QRIS</span>
-                                <span><i class="fas fa-building-columns"></i> Transfer Bank</span>
-                                <span><i class="fas fa-wallet"></i> E-Wallet</span>
-
+                            <div class="qris-icon">
+                                <i class="fas fa-shield-halved"></i>
                             </div>
+
+                            <h3>Instruksi Pembayaran</h3>
+
+                            <p>
+                                Invoice <strong><?= e($invoice) ?></strong>
+                            </p>
 
                             <div class="qris-nominal">
-
-                                <small>Total Pembayaran</small>
-
-                                <h2>
-                                    Rp <?= number_format(
-                                            $totalBayar,
-                                            0,
-                                            ',',
-                                            '.'
-                                        ) ?>
-                                </h2>
-
+                                <small>Total yang harus dibayar</small>
+                                <h2><?= rupiah($totalBayar) ?></h2>
                                 <span>
-                                    Nominal pembayaran akan dikonfirmasi oleh Midtrans.
+                                    Status: <?= e($statusPembayaranSaatIni ?: 'Menunggu') ?>
                                 </span>
-
                             </div>
 
                         </div>
 
-                    </div>
+                        <?php if (strtolower($statusPembayaranSaatIni) === 'menunggu'): ?>
 
-                    <?php if ($metodePembayaran === 'Transfer Bank'): ?>
+                            <?php if (in_array($metodePembayaran, ['QRIS', 'E-Wallet'], true)): ?>
+
+                                <?php if (!empty($paymentData['qr_url'])): ?>
+
+                                    <div class="qris-code">
+
+                                        <h4>
+                                            <?= $metodePembayaran === 'QRIS'
+                                                ? 'SCAN QRIS UNTUK MEMBAYAR'
+                                                : 'SCAN QR GOPAY UNTUK MEMBAYAR' ?>
+                                        </h4>
+
+                                        <img
+                                            class="qris-image"
+                                            src="<?= e($paymentData['qr_url']) ?>"
+                                            alt="Kode QR pembayaran"
+                                            referrerpolicy="no-referrer">
+
+                                        <p style="font-size:11px;color:#758173">
+                                            Buka aplikasi pembayaran, pilih Scan QR,
+                                            lalu pindai kode di atas.
+                                        </p>
+
+                                    </div>
+
+                                <?php else: ?>
+
+                                    <div class="error-box">
+                                        Kode QR belum tersedia dari Midtrans.
+                                        Hubungi admin dengan invoice <?= e($invoice) ?>.
+                                    </div>
+
+                                <?php endif; ?>
+
+                                <?php if (
+                                    $metodePembayaran === 'E-Wallet' &&
+                                    !empty($paymentData['deeplink_url'])
+                                ): ?>
+
+                                    <a
+                                        class="btn-confirm"
+                                        href="<?= e($paymentData['deeplink_url']) ?>">
+
+                                        <i class="fas fa-wallet"></i>
+                                        Buka GoPay
+
+                                    </a>
+
+                                <?php endif; ?>
+
+                            <?php elseif ($metodePembayaran === 'Transfer Bank'): ?>
+
+                                <div class="qris-code">
+
+                                    <h4>
+                                        VIRTUAL ACCOUNT
+                                        <?= e(strtoupper($paymentData['bank'] ?? 'BANK')) ?>
+                                    </h4>
+
+                                    <?php if (!empty($paymentData['va_number'])): ?>
+
+                                        <div class="qris-nominal">
+
+                                            <small>Nomor Virtual Account</small>
+
+                                            <h2 id="va-number">
+                                                <?= e($paymentData['va_number']) ?>
+                                            </h2>
+
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            class="btn-confirm"
+                                            onclick="copyVA()">
+
+                                            <i class="fas fa-copy"></i>
+                                            Salin Nomor VA
+
+                                        </button>
+
+                                    <?php elseif (!empty($paymentData['bill_key'])): ?>
+
+                                        <div class="detail-row">
+                                            <span>Kode Perusahaan</span>
+                                            <strong>
+                                                <?= e($paymentData['biller_code'] ?? '') ?>
+                                            </strong>
+                                        </div>
+
+                                        <div class="detail-row">
+                                            <span>Bill Key</span>
+                                            <strong id="va-number">
+                                                <?= e($paymentData['bill_key']) ?>
+                                            </strong>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            class="btn-confirm"
+                                            onclick="copyVA()">
+
+                                            <i class="fas fa-copy"></i>
+                                            Salin Bill Key
+
+                                        </button>
+
+                                    <?php else: ?>
+
+                                        <div class="error-box">
+                                            Nomor pembayaran belum tersedia.
+                                            Hubungi admin dengan invoice <?= e($invoice) ?>.
+                                        </div>
+
+                                    <?php endif; ?>
+
+                                    <p style="font-size:11px;color:#758173;margin-top:14px">
+                                        Selesaikan pembayaran melalui mobile banking
+                                        atau ATM sesuai instruksi bank.
+                                    </p>
+
+                                </div>
+
+                            <?php endif; ?>
+
+                            <div class="payment-info">
+                                <i class="fas fa-clock"></i>
+                                <span>
+                                    Pembayaran menunggu konfirmasi otomatis dari Midtrans.
+                                    Jangan melakukan pembayaran dua kali.
+                                </span>
+                            </div>
+
+                        <?php elseif (
+                            in_array(
+                                strtolower($statusPembayaranSaatIni),
+                                ['gagal', 'kedaluwarsa', 'expire'],
+                                true
+                            )
+                        ): ?>
+
+                            <div class="error-box">
+                                <i class="fas fa-circle-exclamation"></i>
+                                Pembayaran berstatus
+                                <?= e($statusPembayaranSaatIni) ?>.
+                                Hubungi admin dengan invoice <?= e($invoice) ?>.
+                            </div>
+
+                        <?php endif; ?>
+
+                    <?php else: ?>
 
                         <div class="qris-box">
 
                             <div class="qris-icon">
-
-                                <i class="fas fa-building-columns"></i>
-
+                                <i class="fas fa-shield-alt"></i>
                             </div>
 
-                            <h3>
-                                Transfer Bank
-                            </h3>
+                            <h3>Pembayaran Aman dengan Midtrans</h3>
 
                             <p>
-                                Silakan transfer sesuai total
-                                pembayaran pesanan.
+                                Selesaikan pembayaran langsung pada halaman Toku Coffee.
+                                Tidak ada popup pembayaran eksternal.
                             </p>
 
                             <div class="qris-code">
 
-                                <h4>
-                                    Rekening Toku Coffee
-                                </h4>
+                                <h4>KATEGORI PEMBAYARAN DIPILIH</h4>
 
-                                <span>
-                                    Bank BCA
-                                </span>
+                                <div style="
+                                display:flex;
+                                justify-content:center;
+                                align-items:center;
+                                gap:10px;
+                                margin:18px 0;
+                                font-size:15px;
+                                font-weight:600;
+                                color:var(--primary-dark);
+                            ">
 
-                                <strong
-                                    style="
-                                    display:block;
-                                    font-size:1.5rem;
-                                    margin-top:.6rem;
-                                    color:#443;
-                                ">
+                                    <?php if ($metodePembayaran === 'QRIS'): ?>
+                                        <i class="fas fa-qrcode"></i> QRIS
+                                    <?php elseif ($metodePembayaran === 'Transfer Bank'): ?>
+                                        <i class="fas fa-building-columns"></i> Transfer Bank
+                                    <?php else: ?>
+                                        <i class="fas fa-wallet"></i> E-Wallet
+                                    <?php endif; ?>
 
-                                    1234567890
+                                </div>
 
-                                </strong>
-
-                                <span>
-                                    a.n. Toku Coffee
-                                </span>
+                                <div class="qris-nominal">
+                                    <small>Total Pembayaran</small>
+                                    <h2><?= rupiah($totalBayar) ?></h2>
+                                    <span>Invoice: <?= e($invoice) ?></span>
+                                </div>
 
                             </div>
 
                         </div>
 
-                    <?php endif; ?>
-
-
-                    <!-- E-WALLET -->
-
-                    <?php if ($metodePembayaran === 'E-Wallet'): ?>
-
-                        <div class="qris-box">
-
-                            <div class="qris-icon">
-
-                                <i class="fas fa-wallet"></i>
-
-                            </div>
-
-                            <h3>
-                                E-Wallet
-                            </h3>
-
-                            <p>
-                                Silakan lakukan pembayaran
-                                menggunakan E-Wallet.
-                            </p>
-
-                            <div class="qris-code">
-
-                                <h4>
-                                    E-Wallet Toku Coffee
-                                </h4>
-
-                                <span>
-                                    GoPay / OVO / DANA
-                                </span>
-
-                                <strong
-                                    style="
-                                    display:block;
-                                    font-size:1.5rem;
-                                    margin-top:.6rem;
-                                    color:#443;
-                                ">
-
-                                    0812-3456-7890
-
-                                </strong>
-
-                            </div>
-
+                        <div class="payment-info">
+                            <i class="fas fa-circle-info"></i>
+                            <span>
+                                Kamu memilih kategori
+                                <strong><?= e($metodePembayaran) ?></strong>.
+                                Instruksi pembayaran akan dibuat sesuai kategori yang kamu pilih.
+                            </span>
                         </div>
 
-                    <?php endif; ?>
+                        <form method="POST" action="">
 
+                            <input
+                                type="hidden"
+                                name="action"
+                                value="konfirmasi_pembayaran">
 
-                    <!-- INFO -->
+                            <input
+                                type="hidden"
+                                name="metode_pembayaran"
+                                value="<?= e($metodePembayaran) ?>">
 
-                    <div class="payment-info">
+                            <?php if ($metodePembayaran === 'Transfer Bank'): ?>
 
-                        <i class="fas fa-circle-info"></i>
+                                <div style="text-align:left;margin:14px 0">
 
-                        <span>
+                                    <label
+                                        for="bank"
+                                        style="
+                                        display:block;
+                                        margin-bottom:7px;
+                                        font-size:12px;
+                                        font-weight:600;
+                                    ">
 
-                            Klik tombol
-                            <strong>
+                                        Pilih Bank
+
+                                    </label>
+
+                                    <select
+                                        name="bank"
+                                        id="bank"
+                                        required
+                                        style="
+                                        width:100%;
+                                        padding:12px;
+                                        border:1px solid var(--border);
+                                        border-radius:10px;
+                                        background:#fff;
+                                    ">
+
+                                        <option value="bca">BCA Virtual Account</option>
+                                        <option value="bni">BNI Virtual Account</option>
+                                        <option value="bri">BRI Virtual Account</option>
+                                        <option value="permata">Permata Virtual Account</option>
+                                        <option value="cimb">CIMB Virtual Account</option>
+
+                                    </select>
+
+                                </div>
+
+                            <?php endif; ?>
+
+                            <button type="submit" class="btn-confirm">
+                                <i class="fas fa-lock"></i>
                                 Lanjutkan Pembayaran
-                            </strong>
-                            untuk membuka halaman pembayaran aman dari Midtrans.
+                            </button>
 
-                        </span>
+                        </form>
 
-                    </div>
+                        <a href="checkout.php" class="btn-back">
+                            <i class="fas fa-arrow-left"></i>
+                            Kembali ke Checkout
+                        </a>
 
-
-                    <!-- FORM -->
-
-                    <form
-                        method="POST"
-                        action="">
-
-                        <input
-                            type="hidden"
-                            name="action"
-                            value="konfirmasi_pembayaran">
-
-                        <input
-                            type="hidden"
-                            name="metode_pembayaran"
-                            value="<?= e($metodePembayaran) ?>">
-
-                        <button
-                            type="submit"
-                            class="btn-confirm">
-                            <i class="fas fa-lock"></i>
-                            Lanjutkan Pembayaran
-                        </button>
-
-                    </form>
-
-
-                    <a
-                        href="checkout.php"
-                        class="btn-back">
-
-                        <i class="fas fa-arrow-left"></i>
-
-                        Kembali Ke Checkout
-
-                    </a>
+                    <?php endif; ?>
 
                 </div>
 
-
-                <!-- =================================================
-                 RINCIAN PESANAN
-            ================================================== -->
+                <!-- RINGKASAN PESANAN -->
 
                 <div class="payment-card">
 
                     <h2>
+                        <i class="fas fa-receipt"></i>
                         Ringkasan Pesanan
                     </h2>
 
-
-                    <!-- PRODUK -->
-
                     <div class="order-items">
 
-                        <?php foreach (
-                            $produkCheckout
-                            as $produk
-                        ): ?>
+                        <?php foreach ($produkCheckout as $produk): ?>
 
                             <div class="order-item">
 
@@ -1705,41 +1787,30 @@ if (
                                     <div class="order-item-image">
 
                                         <img
-                                            src="../upload/<?= e(basename($produk['gambar'])) ?>"
+                                            src="<?= e($produk['gambar']) ?>"
                                             alt="<?= e($produk['nama_produk']) ?>"
-                                            onerror="this.onerror=null; this.src='../upload/toku-americano.png';">
+                                            loading="lazy"
+                                            onerror="this.onerror=null;this.src='../upload/toku-americano.png';">
 
                                     </div>
-
 
                                     <div class="order-item-info">
 
                                         <strong>
-                                            <?= e(
-                                                $produk['nama_produk']
-                                            ) ?>
-                                            ×
-                                            <?= (int)$produk['qty'] ?>
+                                            <?= e($produk['nama_produk']) ?>
                                         </strong>
 
                                         <span>
-                                            <?= rupiah(
-                                                $produk['harga']
-                                            ) ?>
-                                            / item
+                                            <?= rupiah($produk['harga']) ?>
+                                            × <?= (int)$produk['qty'] ?> item
                                         </span>
 
                                     </div>
 
                                 </div>
 
-
                                 <div class="order-item-price">
-
-                                    <?= rupiah(
-                                        $produk['jumlah']
-                                    ) ?>
-
+                                    <?= rupiah($produk['jumlah']) ?>
                                 </div>
 
                             </div>
@@ -1748,210 +1819,97 @@ if (
 
                     </div>
 
-
-                    <!-- =================================================
-                     DETAIL PESANAN
-                ================================================== -->
+                    <!-- DETAIL PENGIRIMAN -->
 
                     <div class="detail-section">
 
                         <div class="detail-section-title">
-
                             <i class="fas fa-clipboard-list"></i>
-
                             Rincian Pengiriman
-
                         </div>
 
-
                         <div class="detail-row">
-
+                            <span>Tipe Pesanan</span>
                             <span>
-                                Tipe Pesanan
-                            </span>
-
-                            <span>
-
-                                <?php if (
-                                    $tipePesanan === 'Delivery'
-                                ): ?>
-
+                                <?php if ($tipePesanan === 'Delivery'): ?>
                                     <i class="fas fa-motorcycle"></i>
                                     Delivery
-
                                 <?php else: ?>
-
                                     <i class="fas fa-store"></i>
                                     Take Away
-
                                 <?php endif; ?>
-
                             </span>
-
                         </div>
-
 
                         <div class="detail-row">
-
-                            <span>
-                                Nama
-                            </span>
-
-                            <span>
-                                <?= e($nama) ?>
-                            </span>
-
+                            <span>Nama</span>
+                            <span><?= e($nama) ?></span>
                         </div>
-
 
                         <div class="detail-row">
-
-                            <span>
-                                Telepon
-                            </span>
-
-                            <span>
-                                <?= e($telepon) ?>
-                            </span>
-
+                            <span>Telepon</span>
+                            <span><?= e($telepon) ?></span>
                         </div>
-
 
                         <?php if ($tipePesanan === 'Delivery'): ?>
 
                             <div class="detail-row">
-
-                                <span>
-                                    Kota
-                                </span>
-
-                                <span>
-                                    <?= e($kota) ?>
-                                </span>
-
+                                <span>Kota</span>
+                                <span><?= e($kota) ?></span>
                             </div>
 
-
                             <div class="detail-row">
-
-                                <span>
-                                    Alamat
-                                </span>
-
-                                <span>
-                                    <?= e($alamat) ?>
-                                </span>
-
+                                <span>Alamat</span>
+                                <span><?= e($alamat) ?></span>
                             </div>
 
                         <?php else: ?>
 
                             <div class="detail-row">
-
-                                <span>
-                                    Lokasi Pickup
-                                </span>
-
-                                <span>
-                                    Toku Coffee
-                                </span>
-
+                                <span>Lokasi Pickup</span>
+                                <span>Toku Coffee</span>
                             </div>
 
                         <?php endif; ?>
 
-
                         <div class="detail-row">
-
-                            <span>
-                                Pembayaran
-                            </span>
-
-                            <span>
-                                <?= e($metodePembayaran) ?>
-                            </span>
-
+                            <span>Pembayaran</span>
+                            <span><?= e($metodePembayaran) ?></span>
                         </div>
 
                     </div>
 
-
-                    <!-- =================================================
-                     SUMMARY
-                ================================================== -->
+                    <!-- TOTAL PESANAN -->
 
                     <div class="summary">
 
                         <div class="summary-row">
-
-                            <span>
-                                Subtotal
-                            </span>
-
-                            <strong>
-                                <?= rupiah($subtotal) ?>
-                            </strong>
-
+                            <span>Subtotal</span>
+                            <strong><?= rupiah($subtotal) ?></strong>
                         </div>
-
 
                         <?php if ($diskonPromo > 0): ?>
 
                             <div class="summary-row">
-
-                                <span>
-                                    Diskon
-                                </span>
-
+                                <span>Diskon Promo</span>
                                 <strong class="discount">
-
-                                    - <?= rupiah(
-                                            $diskonPromo
-                                        ) ?>
-
+                                    - <?= rupiah($diskonPromo) ?>
                                 </strong>
-
                             </div>
 
                         <?php endif; ?>
 
-
                         <div class="summary-row">
+                            <span>Ongkir</span>
 
-                            <span>
-                                Ongkir
-                            </span>
-
-                            <strong
-                                class="<?= $ongkir > 0
-                                            ? ''
-                                            : 'discount' ?>">
-
-                                <?php if ($ongkir > 0): ?>
-
-                                    <?= rupiah($ongkir) ?>
-
-                                <?php else: ?>
-
-                                    Gratis
-
-                                <?php endif; ?>
-
+                            <strong class="<?= $ongkir > 0 ? '' : 'discount' ?>">
+                                <?= $ongkir > 0 ? rupiah($ongkir) : 'Gratis' ?>
                             </strong>
-
                         </div>
 
-
                         <div class="total-row">
-
-                            <span>
-                                Total
-                            </span>
-
-                            <strong>
-                                <?= rupiah($totalBayar) ?>
-                            </strong>
-
+                            <span>Total Pembayaran</span>
+                            <strong><?= rupiah($totalBayar) ?></strong>
                         </div>
 
                     </div>
@@ -1961,8 +1919,49 @@ if (
             </div>
 
         </div>
-
     </section>
+
+    <script>
+        function copyVA() {
+            const el = document.getElementById('va-number');
+
+            if (!el) return;
+
+            const value = el.textContent.trim();
+
+            if (navigator.clipboard && window.isSecureContext) {
+
+                navigator.clipboard.writeText(value).then(() => {
+                    alert('Nomor pembayaran berhasil disalin.');
+                });
+
+            } else {
+
+                const input = document.createElement('textarea');
+
+                input.value = value;
+                document.body.appendChild(input);
+
+                input.select();
+                document.execCommand('copy');
+
+                input.remove();
+
+                alert('Nomor pembayaran berhasil disalin.');
+            }
+        }
+
+        <?php if (
+            $isPendingPayment &&
+            strtolower($statusPembayaranSaatIni) === 'menunggu'
+        ): ?>
+
+            setInterval(function() {
+                window.location.reload();
+            }, 20000);
+
+        <?php endif; ?>
+    </script>
 
 </body>
 

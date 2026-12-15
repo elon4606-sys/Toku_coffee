@@ -1,21 +1,13 @@
 <?php
 
-/*
-|--------------------------------------------------------------------------
-| NOTIFIKASI TOKU COFFEE ERP
-|--------------------------------------------------------------------------
-*/
+
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
 
-/*
-|--------------------------------------------------------------------------
-| AMBIL USER ID YANG SEDANG LOGIN
-|--------------------------------------------------------------------------
-*/
+
 
 if (!function_exists('getCurrentUserId')) {
 
@@ -83,11 +75,6 @@ if (!function_exists('getCurrentUserId')) {
 }
 
 
-/*
-|--------------------------------------------------------------------------
-| JUMLAH NOTIFIKASI BELUM DIBACA
-|--------------------------------------------------------------------------
-*/
 
 if (!function_exists('getUnreadNotificationCount')) {
 
@@ -149,7 +136,7 @@ if (!function_exists('isNotificationEnabled')) {
         ];
 
 
-        
+
 
         if ($type === 'system') {
             return true;

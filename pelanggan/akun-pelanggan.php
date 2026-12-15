@@ -71,47 +71,132 @@ if (!function_exists('rupiah')) {
     }
 }
 
-function statusClass($status)
-{
-    return strtolower(
-        str_replace(' ', '-', trim((string) $status))
-    );
-}
-
-function shippingLabel($status)
-{
-    $labels = [
-        'Dijadwalkan'      => 'Menunggu Pick Up',
-        'Dalam Perjalanan' => 'Sedang Dikirim',
-        'Terkirim'         => 'Pesanan Diterima',
-        'Dibatalkan'       => 'Dibatalkan'
-    ];
-
-    $status = trim((string) $status);
-
-    return $labels[$status] ?? ($status ?: '-');
-}
-
-function shippingStatusClass($status)
-{
-    return strtolower(
-        str_replace(' ', '-', trim((string) $status))
-    );
-}
-
-function formatTanggalTiba($tanggal)
-{
-    if (empty($tanggal)) {
-        return 'Belum tersedia';
+if (!function_exists('statusClass')) {
+    function statusClass($status)
+    {
+        return strtolower(
+            str_replace(' ', '-', trim((string) $status))
+        );
     }
-
-    $timestamp = strtotime($tanggal);
-
-    return $timestamp
-        ? date('d M Y', $timestamp)
-        : 'Belum tersedia';
 }
 
+if (!function_exists('shippingLabel')) {
+    function shippingLabel($status)
+    {
+        $labels = [
+            'Dijadwalkan'      => 'Menunggu Pick Up',
+            'Dalam Perjalanan' => 'Sedang Dikirim',
+            'Terkirim'         => 'Pesanan Diterima',
+            'Dibatalkan'       => 'Dibatalkan'
+        ];
+
+        $status = trim((string) $status);
+
+        return $labels[$status] ?? ($status ?: '-');
+    }
+}
+
+if (!function_exists('shippingStatusClass')) {
+    function shippingStatusClass($status)
+    {
+        return strtolower(
+            str_replace(' ', '-', trim((string) $status))
+        );
+    }
+}
+
+if (!function_exists('formatTanggalTiba')) {
+    function formatTanggalTiba($tanggal)
+    {
+        if (empty($tanggal)) {
+            return 'Belum tersedia';
+        }
+
+        $timestamp = strtotime($tanggal);
+
+        return $timestamp
+            ? date('d M Y', $timestamp)
+            : 'Belum tersedia';
+    }
+}
+
+/*
+ * Normalisasi status pembayaran Midtrans.
+ */
+if (!function_exists('paymentStatusLabel')) {
+    function paymentStatusLabel($statusPembayaran, $transactionStatus = '', $statusPesanan = '')
+    {
+        $statusPembayaran = strtolower(trim((string) $statusPembayaran));
+        $transactionStatus = strtolower(trim((string) $transactionStatus));
+        $statusPesanan = strtolower(trim((string) $statusPesanan));
+
+        // Status pesanan yang dibatalkan.
+        if ($statusPesanan === 'dibatalkan') {
+            return 'Dibatalkan';
+        }
+
+        // Prioritaskan status transaksi dari Midtrans.
+        $status = $transactionStatus ?: $statusPembayaran;
+
+        switch ($status) {
+            case 'settlement':
+            case 'capture':
+            case 'paid':
+            case 'lunas':
+            case 'dibayar':
+                return 'Lunas';
+
+            case 'pending':
+            case 'menunggu':
+                return 'Menunggu Pembayaran';
+
+            case 'deny':
+            case 'failure':
+            case 'failed':
+            case 'gagal':
+                return 'Gagal';
+
+            case 'expire':
+            case 'expired':
+            case 'kedaluwarsa':
+                return 'Kedaluwarsa';
+
+            case 'cancel':
+            case 'cancelled':
+            case 'canceled':
+            case 'dibatalkan':
+                return 'Dibatalkan';
+
+            default:
+                return 'Belum Diketahui';
+        }
+    }
+}
+
+if (!function_exists('paymentStatusClass')) {
+    function paymentStatusClass($status)
+    {
+        switch ($status) {
+            case 'Lunas':
+                return 'paid';
+
+            case 'Menunggu Pembayaran':
+                return 'pending';
+
+            case 'Gagal':
+                return 'failed';
+
+            case 'Kedaluwarsa':
+                return 'expired';
+
+            case 'Dibatalkan':
+                return 'cancelled';
+
+            default:
+                return 'unknown';
+        }
+    }
+}
 /* =====================================================
    PESAN SUKSES / ERROR
 ===================================================== */
@@ -260,7 +345,7 @@ if ($stmtWishlist) {
 $totalWishlist = count($wishlistItems);
 
 /* =====================================================
-   DATA PESANAN
+   DATA PESANAN - MIDTRANS
 ===================================================== */
 
 $totalPesanan   = 0;
@@ -270,13 +355,18 @@ $pesananAktif   = 0;
 
 $orders = [];
 
-$stmtOrder = $conn->prepare("
+$sqlOrder = "
     SELECT
         p.id,
         p.invoice,
         p.tanggal_pesanan,
         p.total,
         p.status,
+        p.metode_pembayaran,
+        p.status_pembayaran,
+        p.payment_id,
+        p.midtrans_transaction_id,
+        p.midtrans_transaction_status,
 
         ps.id AS pengiriman_id,
         ps.status AS shipping_status,
@@ -304,22 +394,42 @@ $stmtOrder = $conn->prepare("
         ON j.id = ps.jasa_id
 
     WHERE p.user_id = ?
+
     ORDER BY p.id DESC
-");
+";
+
+$stmtOrder = $conn->prepare($sqlOrder);
 
 if ($stmtOrder) {
+
     $stmtOrder->bind_param("i", $userId);
     $stmtOrder->execute();
 
     $resultOrder = $stmtOrder->get_result();
 
     while ($row = $resultOrder->fetch_assoc()) {
+
+        // Status pembayaran Midtrans.
+        $row['payment_label'] = paymentStatusLabel(
+            $row['status_pembayaran'] ?? '',
+            $row['midtrans_transaction_status'] ?? '',
+            $row['status'] ?? ''
+        );
+
+        $row['payment_class'] = paymentStatusClass(
+            $row['payment_label']
+        );
+
         $orders[] = $row;
+
         $totalPesanan++;
 
-        $status = strtolower(trim($row['status'] ?? ''));
+        $status = strtolower(
+            trim($row['status'] ?? '')
+        );
 
-        if ($status !== 'dibatalkan') {
+        // Total belanja hanya dari transaksi lunas.
+        if ($row['payment_label'] === 'Lunas') {
             $totalBelanja += (float) $row['total'];
         }
 
@@ -336,8 +446,28 @@ if ($stmtOrder) {
     }
 
     $stmtOrder->close();
+} else {
+
+    error_log(
+        'Query akun pelanggan gagal: ' . $conn->error
+    );
 }
 
+/* =====================================================
+   LEVEL & POIN CUSTOMER
+===================================================== */
+
+if ($totalBelanja >= 10000000) {
+    $level = 'Platinum';
+} elseif ($totalBelanja >= 5000000) {
+    $level = 'Gold';
+} elseif ($totalBelanja >= 2000000) {
+    $level = 'Silver';
+} else {
+    $level = 'Bronze';
+}
+
+$poin = (int) floor($totalBelanja / 10000);
 /* =====================================================
    LEVEL & POIN CUSTOMER
 ===================================================== */
@@ -2016,6 +2146,57 @@ if (
         }
 
         /* =====================================================
+        STATUS PEMBAYARAN MIDTRANS
+        ===================================================== */
+
+        .payment-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 6px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .payment-status.paid {
+            color: #218838;
+            background: #e6f5e9;
+        }
+
+        .payment-status.pending {
+            color: #a66b00;
+            background: #fff3cd;
+        }
+
+        .payment-status.failed {
+            color: #c82333;
+            background: #f8d7da;
+        }
+
+        .payment-status.expired {
+            color: #6c757d;
+            background: #e9ecef;
+        }
+
+        .payment-status.cancelled {
+            color: #721c24;
+            background: #f5d6d8;
+        }
+
+        .payment-status.unknown {
+            color: #555;
+            background: #eeeeee;
+        }
+
+        .payment-method {
+            margin-top: 5px;
+            color: #888;
+            font-size: 10px;
+        }
+
+        /* =====================================================
            REWARD
         ===================================================== */
 
@@ -2695,6 +2876,191 @@ if (
         @media (max-width: 480px) {
             .wishlist-grid {
                 grid-template-columns: 1fr;
+            }
+        }
+
+        /* =====================================================
+           RESPONSIVE RIWAYAT PESANAN - TAMPILAN KARTU MOBILE
+        ===================================================== */
+        .btn-confirm {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: .7rem;
+            padding: .9rem 1.2rem;
+            min-height: 4rem;
+            border-radius: .9rem;
+            background: #527853;
+            color: #fff;
+            text-decoration: none;
+            font-size: 1.15rem;
+            font-weight: 600;
+            line-height: 1.35;
+            box-shadow: 0 .3rem .8rem rgba(82, 120, 83, .16);
+            transition: .2s ease;
+        }
+
+        .btn-confirm:hover {
+            background: #3f6340;
+            transform: translateY(-1px);
+        }
+
+        .order-actions {
+            min-width: 13rem;
+        }
+
+        .table-wrapper {
+            max-width: 100%;
+        }
+
+        @media (max-width: 768px) {
+            .account-page {
+                padding: 7rem 1.2rem 3rem;
+            }
+
+            .account-card.full {
+                padding: 1.4rem 1.1rem;
+                min-width: 0;
+            }
+
+            .table-wrapper {
+                overflow: visible;
+                width: 100%;
+                margin: 0;
+            }
+
+            .order-table,
+            .order-table tbody {
+                display: block;
+                width: 100%;
+                min-width: 0;
+            }
+
+            .order-table thead {
+                display: none;
+            }
+
+            .order-table tr {
+                display: block;
+                width: 100%;
+                margin: 0 0 1.4rem;
+                padding: 1.2rem;
+                background: #fff;
+                border: 1px solid #e9e6df;
+                border-radius: 1.2rem;
+                box-shadow: 0 .3rem 1.2rem rgba(0, 0, 0, .045);
+            }
+
+            .order-table td {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 1rem;
+                width: 100%;
+                min-width: 0;
+                padding: .85rem .2rem;
+                border-bottom: 1px solid #f0eee9;
+                text-align: right;
+                font-size: 1.15rem;
+                overflow-wrap: anywhere;
+            }
+
+            .order-table td:last-child {
+                border-bottom: 0;
+                padding-top: 1.2rem;
+            }
+
+            .order-table td::before {
+                content: attr(data-label);
+                flex: 0 0 38%;
+                max-width: 38%;
+                color: #777;
+                font-size: 1.05rem;
+                font-weight: 600;
+                text-align: left;
+            }
+
+            .order-table td>* {
+                max-width: 62%;
+            }
+
+            .order-id {
+                word-break: break-word;
+            }
+
+            .payment-status {
+                white-space: normal;
+                text-align: center;
+                justify-content: center;
+            }
+
+            .payment-method {
+                text-align: right;
+                overflow-wrap: anywhere;
+            }
+
+            .shipping-info {
+                text-align: right;
+                overflow-wrap: anywhere;
+            }
+
+            .order-actions {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: .7rem;
+                width: 100%;
+                min-width: 0;
+            }
+
+            .order-actions::before {
+                content: 'Aksi';
+                grid-column: 1 / -1;
+                color: #777;
+                font-size: 1.05rem;
+                font-weight: 600;
+                text-align: left;
+            }
+
+            .order-actions a,
+            .order-actions button {
+                width: 100%;
+                min-width: 0;
+                min-height: 3.8rem;
+                padding: .8rem .6rem;
+                font-size: 1.05rem;
+                white-space: normal;
+                text-align: center;
+            }
+
+            .order-actions .btn-confirm {
+                grid-column: 1 / -1;
+                min-height: 4.4rem;
+                font-size: 1.2rem;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .account-page {
+                padding-left: .8rem;
+                padding-right: .8rem;
+            }
+
+            .order-table tr {
+                padding: 1rem;
+            }
+
+            .order-table td::before {
+                flex-basis: 34%;
+                max-width: 34%;
+                font-size: 1rem;
+            }
+
+            .order-table td>* {
+                max-width: 66%;
+            }
+
+            .order-actions {
+                grid-template-columns: 1fr 1fr;
             }
         }
     </style>
@@ -3449,25 +3815,12 @@ if (
 
                                 <tr>
 
-                                    <th>
-                                        Pesanan
-                                    </th>
-
-                                    <th>
-                                        Tanggal
-                                    </th>
-
-                                    <th>
-                                        Total
-                                    </th>
-
-                                    <th>
-                                        Status
-                                    </th>
-
-                                    <th>
-                                        Pengiriman
-                                    </th>
+                                    <th>Pembayaran</th>
+                                    <th>Pesanan</th>
+                                    <th>Tanggal</th>
+                                    <th>Total</th>
+                                    <th>Status Pesanan</th>
+                                    <th>Pengiriman</th>
 
                                     <th>
                                         Aksi
@@ -3485,8 +3838,19 @@ if (
                                 ): ?>
 
                                     <tr>
+                                        <td data-label="Pembayaran">
+                                            <span class="payment-status <?= e($order['payment_class']) ?>">
+                                                <i class="fas fa-wallet"></i>
+                                                <?= e($order['payment_label']) ?>
+                                            </span>
 
-                                        <td>
+                                            <?php if (!empty($order['metode_pembayaran'])): ?>
+                                                <div class="payment-method">
+                                                    <?= e($order['metode_pembayaran']) ?>
+                                                </div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td data-label="Pesanan">
 
                                             <span class="order-id">
 
@@ -3507,7 +3871,7 @@ if (
 
                                         </td>
 
-                                        <td>
+                                        <td data-label="Tanggal">
 
                                             <?= e(
                                                 $order['tanggal_pesanan']
@@ -3515,7 +3879,7 @@ if (
 
                                         </td>
 
-                                        <td>
+                                        <td data-label="Total">
 
                                             <strong>
 
@@ -3527,7 +3891,7 @@ if (
 
                                         </td>
 
-                                        <td>
+                                        <td data-label="Status Pesanan">
 
                                             <span
                                                 class="order-status <?= e(
@@ -3544,7 +3908,7 @@ if (
 
                                         </td>
 
-                                        <td>
+                                        <td data-label="Pengiriman">
 
                                             <?php if (
                                                 !empty($order['pengiriman_id'])
@@ -3638,7 +4002,7 @@ if (
 
                                         </td>
 
-                                        <td>
+                                        <td data-label="Aksi">
 
                                             <div class="order-actions">
 
@@ -3660,51 +4024,63 @@ if (
                                                     </a>
 
                                                 <?php endif; ?>
-
-                                                <!-- DETAIL -->
-
                                                 <a
-                                                    href="detail-pesanan.php?id=<?= (int)$order['id'] ?>"
-                                                    class="detail-btn">
+                                                    <?php if (
+                                                        ($order['payment_label'] ?? '') === 'Menunggu Pembayaran'
+                                                        && strtolower(trim($order['status'] ?? '')) !== 'dibatalkan'
+                                                        && !empty($order['invoice'])
+                                                    ): ?>
+                                                    <a
+                                                    href="bayar-ulang.php?invoice=<?= urlencode($order['invoice']) ?>"
+                                                    class="btn-confirm">
+                                                    <i class="fas fa-credit-card"></i>
+                                                    <span>Bayar Sekarang</span>
+                                                </a>
+                                            <?php endif; ?>
+                                            <!-- DETAIL -->
+
+                                            <a
+                                                href="detail-pesanan.php?id=<?= (int)$order['id'] ?>"
+                                                class="detail-btn">
+
+                                                <i
+                                                    class="fas fa-eye">
+                                                </i>
+
+                                                Detail
+
+                                            </a>
+
+                                            <?php
+                                            $statusOrder = strtolower(
+                                                trim(
+                                                    $order['status'] ?? ''
+                                                )
+                                            );
+                                            ?>
+
+                                            <!-- BATALKAN -->
+
+                                            <?php if (
+                                                $statusOrder === 'menunggu'
+                                                &&
+                                                empty($order['pengiriman_id'])
+                                            ): ?>
+
+                                                <button
+                                                    type="button"
+                                                    class="cancel-btn"
+                                                    onclick="bukaModalBatal(<?= (int)$order['id'] ?>)">
 
                                                     <i
-                                                        class="fas fa-eye">
+                                                        class="fas fa-ban">
                                                     </i>
 
-                                                    Detail
+                                                    Batalkan
 
-                                                </a>
+                                                </button>
 
-                                                <?php
-                                                $statusOrder = strtolower(
-                                                    trim(
-                                                        $order['status'] ?? ''
-                                                    )
-                                                );
-                                                ?>
-
-                                                <!-- BATALKAN -->
-
-                                                <?php if (
-                                                    $statusOrder === 'menunggu'
-                                                    &&
-                                                    empty($order['pengiriman_id'])
-                                                ): ?>
-
-                                                    <button
-                                                        type="button"
-                                                        class="cancel-btn"
-                                                        onclick="bukaModalBatal(<?= (int)$order['id'] ?>)">
-
-                                                        <i
-                                                            class="fas fa-ban">
-                                                        </i>
-
-                                                        Batalkan
-
-                                                    </button>
-
-                                                <?php endif; ?>
+                                            <?php endif; ?>
 
                                             </div>
 

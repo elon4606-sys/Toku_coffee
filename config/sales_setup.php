@@ -1,28 +1,10 @@
 <?php
 
-/**
- * Toku Coffee ERP - Setup Sales / Pengiriman
- *
- * Fungsi:
- * - Membuat tabel kategori_pengiriman
- * - Membuat tabel jasa_pengiriman
- * - Membuat tabel pengiriman_sales
- * - Membuat tabel pengiriman_tracking
- * - Menambahkan kolom fitur pengiriman jika belum ada
- * - Menyediakan kategori Reguler
- * - Menyediakan jasa: GoSend, ShopeeFood, GoFood, GrabExpress
- * - Menyediakan koordinat GPS demo
- *
- * Catatan:
- * Koordinat GPS di file ini adalah koordinat DEMO untuk kebutuhan sistem.
- * Bukan koneksi GPS asli dari Gojek, Shopee, GoFood, atau Grab.
- */
+
 
 if (!function_exists('setupSalesPengiriman')) {
 
-    /**
-     * Mengecek apakah tabel tersedia.
-     */
+  
     function salesTableExists(mysqli $conn, string $table): bool
     {
         $table = $conn->real_escape_string($table);
@@ -32,9 +14,7 @@ if (!function_exists('setupSalesPengiriman')) {
         return $result && $result->num_rows > 0;
     }
 
-    /**
-     * Mengecek apakah kolom tersedia.
-     */
+
     function salesColumnExists(mysqli $conn, string $table, string $column): bool
     {
         $table = $conn->real_escape_string($table);
