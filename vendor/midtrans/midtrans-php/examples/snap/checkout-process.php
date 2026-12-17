@@ -23,9 +23,6 @@ Config::$isSanitized = true;
 // Enable 3D-Secure
 Config::$is3ds = true;
 
-// Uncomment for append and override notification URL
-// Config::$appendNotifUrl = "https://example.com";
-// Config::$overrideNotifUrl = "https://example.com";
 
 // Required
 $transaction_details = array(
@@ -114,7 +111,7 @@ function printExampleWarningMessage() {
         echo "<br>";
         echo htmlspecialchars('Config::$serverKey = \'<your server key>\';');
         die();
-    } 
+    }
 }
 
 ?>
@@ -123,7 +120,7 @@ function printExampleWarningMessage() {
 <html>
     <body>
         <button id="pay-button">Pay!</button>
-        <pre><div id="result-json">JSON result will appear here after payment:<br></div></pre> 
+        <pre><div id="result-json">JSON result will appear here after payment:<br></div></pre>
 
         <!-- TODO: Remove ".sandbox" from script src URL for production environment. Also input your client key in "data-client-key" -->
         <script src="https://app.sandbox.midtrans.com/snap/snap.js" data-client-key="<?php echo Config::$clientKey;?>"></script>

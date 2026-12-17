@@ -15,9 +15,9 @@ class Snap
      * Example:
      *
      * ```php
-     *   
+     *
      *   namespace Midtrans;
-     * 
+     *
      *   $params = array(
      *     'transaction_details' => array(
      *       'order_id' => rand(),

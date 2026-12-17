@@ -268,6 +268,34 @@ try {
    TOKEN KEAMANAN FORM
 ========================================================= */
 
+
+/* Respons API untuk aksi AJAX, tetap mendukung submit biasa. */
+function salesIsAjaxRequest(): bool
+{
+    return strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest'
+        || strpos(strtolower($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false;
+}
+
+function salesRespond(string $type, string $message): void
+{
+    if (salesIsAjaxRequest()) {
+        if (!headers_sent()) {
+            http_response_code($type === 'error' ? 422 : 200);
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store');
+        }
+        echo json_encode([
+            'ok' => $type !== 'error',
+            'type' => $type,
+            'message' => $message
+        ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        exit;
+    }
+
+    header('Location: sales.php?' . $type . '=' . urlencode($message));
+    exit;
+}
+
 if (empty($_SESSION['csrf_sales'])) {
     $_SESSION['csrf_sales'] = bin2hex(random_bytes(16));
 }
@@ -282,8 +310,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $token  = (string)($_POST['csrf'] ?? '');
 
     if (!hash_equals($_SESSION['csrf_sales'], $token)) {
-        header("Location: sales.php?error=" . urlencode("Sesi form tidak valid, silakan ulangi"));
-        exit;
+        salesRespond('error', "Sesi form tidak valid, silakan ulangi");
     }
 
     $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
@@ -302,8 +329,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             : substr($catatan, 0, 500);
 
         if ($pesananId <= 0 || $jasaId <= 0) {
-            header("Location: sales.php?error=" . urlencode("Pilih jasa pengiriman dan pesanan terlebih dahulu"));
-            exit;
+            salesRespond('error', "Pilih jasa pengiriman dan pesanan terlebih dahulu");
         }
 
         try {
@@ -332,8 +358,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->close();
 
             if (!$jasa) {
-                header("Location: sales.php?error=" . urlencode("Jasa pengiriman belum terdaftar GPS atau tidak aktif"));
-                exit;
+                salesRespond('error', "Jasa pengiriman belum terdaftar GPS atau tidak aktif");
             }
 
             /* Pesanan harus ada dan belum punya penugasan aktif */
@@ -360,8 +385,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->close();
 
             if (!$pesanan) {
-                header("Location: sales.php?error=" . urlencode("Pesanan tidak tersedia atau sudah memiliki jasa pengiriman"));
-                exit;
+                salesRespond('error', "Pesanan tidak tersedia atau sudah memiliki jasa pengiriman");
             }
 
             $hariEstimasi = estimasiHariSales($jasa['estimasi']);
@@ -407,8 +431,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->close();
 
             if (!$berhasil || $pengirimanId <= 0) {
-                header("Location: sales.php?error=" . urlencode("Gagal menyimpan penugasan pengiriman"));
-                exit;
+                salesRespond('error', "Gagal menyimpan penugasan pengiriman");
             }
 
             updatePesananStatusSales($conn, $pesananId, 'Dijadwalkan');
@@ -425,11 +448,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $userId
             );
 
-            header("Location: sales.php?success=" . urlencode("Pengiriman berhasil dibuat. Resi: " . $resi));
-            exit;
+            salesRespond('success', "Pengiriman berhasil dibuat. Resi: " . $resi);
         } catch (Throwable $e) {
-            header("Location: sales.php?error=" . urlencode("Query penugasan tidak dapat diproses"));
-            exit;
+            salesRespond('error', "Query penugasan tidak dapat diproses");
         }
     }
 
@@ -454,8 +475,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ];
 
         if ($pengirimanId <= 0 || !in_array($statusBaru, $allowedStatus, true)) {
-            header("Location: sales.php?error=" . urlencode("Status pengiriman tidak valid"));
-            exit;
+            salesRespond('error', "Status pengiriman tidak valid");
         }
 
         try {
@@ -480,8 +500,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->close();
 
             if (!$pengiriman) {
-                header("Location: sales.php?error=" . urlencode("Data pengiriman tidak ditemukan"));
-                exit;
+                salesRespond('error', "Data pengiriman tidak ditemukan");
             }
 
             $pickedUpSql = '';
@@ -529,11 +548,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $userId
             );
 
-            header("Location: sales.php?success=" . urlencode("Status pengiriman berhasil diubah menjadi {$statusBaru}"));
-            exit;
+            salesRespond('success', "Status pengiriman berhasil diubah menjadi {$statusBaru}");
         } catch (Throwable $e) {
-            header("Location: sales.php?error=" . urlencode("Status pengiriman gagal diperbarui"));
-            exit;
+            salesRespond('error', "Status pengiriman gagal diperbarui");
         }
     }
 
@@ -548,8 +565,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $lng    = (float)($_POST['gps_lng'] ?? 0);
 
         if ($jasaId <= 0 || $lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
-            header("Location: sales.php?error=" . urlencode("Koordinat GPS tidak valid"));
-            exit;
+            salesRespond('error', "Koordinat GPS tidak valid");
         }
 
         try {
@@ -565,12 +581,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ");
             $stmt->bind_param('ddi', $lat, $lng, $jasaId);
             $stmt->execute();
-            $affected = $stmt->affected_rows;
+            $queryError = $stmt->errno;
             $stmt->close();
 
-            if ($affected < 0) {
-                header("Location: sales.php?error=" . urlencode("GPS gagal diperbarui"));
-                exit;
+            if ($queryError !== 0) {
+                salesRespond('error', "GPS gagal diperbarui");
             }
 
             /* Simpan posisi GPS terbaru ke shipment aktif yang memakai jasa tersebut */
@@ -595,11 +610,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
             }
 
-            header("Location: sales.php?success=" . urlencode("Lokasi GPS kurir berhasil diperbarui"));
-            exit;
+            salesRespond('success', "Lokasi GPS kurir berhasil diperbarui");
         } catch (Throwable $e) {
-            header("Location: sales.php?error=" . urlencode("GPS kurir gagal diperbarui"));
-            exit;
+            salesRespond('error', "GPS kurir gagal diperbarui");
         }
     }
 }
@@ -2829,6 +2842,37 @@ $errorMessage   = $_GET['error'] ?? '';
                 grid-template-columns: 1fr;
             }
         }
+
+        .sales-ajax-toast {
+            position: fixed;
+            right: 22px;
+            top: 22px;
+            z-index: 99999;
+            max-width: min(420px, calc(100vw - 32px));
+            padding: 13px 18px;
+            border-radius: 10px;
+            background: #1f2937;
+            color: #fff;
+            box-shadow: 0 8px 28px #0002;
+            font-size: 14px
+        }
+
+        .sales-ajax-toast.success {
+            background: #166534
+        }
+
+        .sales-ajax-toast.error {
+            background: #b91c1c
+        }
+
+        .sales-ajax-form.is-loading {
+            opacity: .65;
+            pointer-events: none
+        }
+
+        .sales-ajax-form button[disabled] {
+            cursor: wait
+        }
     </style>
 
 </head>
@@ -3543,7 +3587,7 @@ $errorMessage   = $_GET['error'] ?? '';
                 <form
                     method="POST"
                     action="sales.php"
-                    id="formTugas">
+                    id="formTugas" class="sales-ajax-form" data-sales-action="tugaskan">
 
                     <input
                         type="hidden"
@@ -3845,7 +3889,7 @@ $errorMessage   = $_GET['error'] ?? '';
                                         </td>
 
                                         <td>
-                                            <form method="POST" action="sales.php" style="display:flex; gap:.5rem; align-items:center;">
+                                            <form method="POST" action="sales.php" class="sales-ajax-form" data-sales-action="update_status" style="display:flex; gap:.5rem; align-items:center;">
 
                                                 <input
                                                     type="hidden"
@@ -3970,7 +4014,7 @@ $errorMessage   = $_GET['error'] ?? '';
 
                                     <td colspan="3">
 
-                                        <form method="POST" action="sales.php" style="display:grid; grid-template-columns:1fr 1fr auto; gap:.6rem;">
+                                        <form method="POST" action="sales.php" class="sales-ajax-form" data-sales-action="update_gps" style="display:grid; grid-template-columns:1fr 1fr auto; gap:.6rem;">
 
                                             <input
                                                 type="hidden"
@@ -4044,77 +4088,80 @@ $errorMessage   = $_GET['error'] ?? '';
      JAVASCRIPT
 ===================================================== -->
 
-    <script>
+    <div id="salesAjaxToast" class="sales-ajax-toast" hidden role="status" aria-live="polite"></div>
+
+    <script data-sales-runtime>
         /* =====================================================
            MOBILE SIDEBAR
         ===================================================== */
 
-        const menuBtn =
-            document.getElementById('menu-btn');
+        var menuBtn = document.getElementById('menu-btn');
+        var sidebar = document.getElementById('sidebar');
 
-        const sidebar =
-            document.getElementById('sidebar');
+        if (menuBtn && sidebar && !window.__salesSidebarBound) {
+            window.__salesSidebarBound = true;
+            menuBtn.addEventListener(
+                'click',
+                function() {
 
-        menuBtn.addEventListener(
-            'click',
-            function() {
+                    sidebar.classList.toggle('active');
 
-                sidebar.classList.toggle('active');
+                    this.classList.toggle('fa-bars');
 
-                this.classList.toggle('fa-bars');
-
-                this.classList.toggle('fa-xmark');
-
-            }
-        );
-
-
-        document
-            .querySelectorAll('.sidebar a')
-            .forEach(function(link) {
-
-                link.addEventListener(
-                    'click',
-                    function() {
-
-                        if (window.innerWidth <= 900) {
-
-                            sidebar.classList.remove('active');
-
-                            menuBtn.classList.remove('fa-xmark');
-
-                            menuBtn.classList.add('fa-bars');
-
-                        }
-
-                    }
-                );
-
-            });
-
-
-        document.addEventListener(
-            'click',
-            function(event) {
-
-                if (
-                    window.innerWidth <= 900 &&
-                    sidebar.classList.contains('active') &&
-                    !sidebar.contains(event.target) &&
-                    !menuBtn.contains(event.target)
-                ) {
-
-                    sidebar.classList.remove('active');
-
-                    menuBtn.classList.remove('fa-xmark');
-
-                    menuBtn.classList.add('fa-bars');
+                    this.classList.toggle('fa-xmark');
 
                 }
+            );
 
-            }
-        );
 
+            document
+                .querySelectorAll('.sidebar a')
+                .forEach(function(link) {
+
+                    link.addEventListener(
+                        'click',
+                        function() {
+
+                            if (window.innerWidth <= 900) {
+
+                                sidebar.classList.remove('active');
+
+                                menuBtn.classList.remove('fa-xmark');
+
+                                menuBtn.classList.add('fa-bars');
+
+                            }
+
+                        }
+                    );
+
+                });
+
+
+            document.addEventListener(
+                'click',
+                function(event) {
+
+                    if (
+                        window.innerWidth <= 900 &&
+                        sidebar.classList.contains('active') &&
+                        !sidebar.contains(event.target) &&
+                        !menuBtn.contains(event.target)
+                    ) {
+
+                        sidebar.classList.remove('active');
+
+                        menuBtn.classList.remove('fa-xmark');
+
+                        menuBtn.classList.add('fa-bars');
+
+                    }
+
+                }
+            );
+
+
+        } // akhir guard sidebar agar event tidak terpasang berulang
 
         /* =====================================================
            SALES - KATEGORI, FILTER, DAN PILIH JASA
@@ -4312,6 +4359,107 @@ $errorMessage   = $_GET['error'] ?? '';
 
             terapkanFilter();
 
+        })();
+
+
+        /* =====================================================
+           SALES API/AJAX: penugasan, status, dan GPS tanpa reload
+        ===================================================== */
+        (function() {
+            if (window.__salesAjaxBound) return;
+            window.__salesAjaxBound = true;
+
+            const toast = (message, type) => {
+                let node = document.getElementById('salesAjaxToast');
+                if (!node) {
+                    node = document.createElement('div');
+                    node.id = 'salesAjaxToast';
+                    node.className = 'sales-ajax-toast';
+                    document.body.appendChild(node);
+                }
+                node.textContent = message || (type === 'success' ? 'Berhasil.' : 'Terjadi kesalahan.');
+                node.className = 'sales-ajax-toast ' + type;
+                node.hidden = false;
+                clearTimeout(window.__salesToastTimer);
+                window.__salesToastTimer = setTimeout(() => {
+                    node.hidden = true;
+                }, 3500);
+            };
+
+            async function refreshSalesContent() {
+                const response = await fetch('sales.php', {
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'text/html'
+                    },
+                    cache: 'no-store'
+                });
+                if (!response.ok) throw new Error('Gagal memuat data terbaru.');
+                const html = await response.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const currentMain = document.querySelector('main');
+                const freshMain = doc.querySelector('main');
+                if (!currentMain || !freshMain) throw new Error('Konten Sales tidak ditemukan.');
+                currentMain.replaceWith(freshMain);
+
+                // Jalankan ulang runtime untuk memasang filter dan pemilih jasa pada konten baru.
+                const freshRuntime = doc.querySelector('script[data-sales-runtime]');
+                const oldRuntime = document.querySelector('script[data-sales-runtime]');
+                if (freshRuntime && oldRuntime) {
+                    const replacement = document.createElement('script');
+                    replacement.setAttribute('data-sales-runtime', '');
+                    replacement.textContent = freshRuntime.textContent;
+                    oldRuntime.replaceWith(replacement);
+                }
+            }
+
+            document.addEventListener('submit', async function(event) {
+                const form = event.target.closest('form.sales-ajax-form, #formTugas');
+                if (!form) return;
+                event.preventDefault();
+                if (form.dataset.submitting === '1') return;
+
+                const submitButton = form.querySelector('button[type="submit"], button:not([type])');
+                const originalButton = submitButton ? submitButton.innerHTML : '';
+                form.dataset.submitting = '1';
+                form.classList.add('is-loading');
+                if (submitButton) {
+                    submitButton.disabled = true;
+                    submitButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Memproses...';
+                }
+
+                try {
+                    const response = await fetch(form.getAttribute('action') || 'sales.php', {
+                        method: 'POST',
+                        body: new FormData(form),
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Accept': 'application/json'
+                        }
+                    });
+                    const raw = await response.text();
+                    let result;
+                    try {
+                        result = JSON.parse(raw);
+                    } catch (_) {
+                        throw new Error('Respons server bukan JSON. Periksa error PHP atau sesi login.');
+                    }
+                    if (!response.ok || !result.ok) throw new Error(result.message || 'Permintaan gagal diproses.');
+                    toast(result.message, 'success');
+                    await refreshSalesContent();
+                } catch (error) {
+                    toast(error.message || 'Koneksi gagal. Silakan coba lagi.', 'error');
+                } finally {
+                    if (form.isConnected) {
+                        delete form.dataset.submitting;
+                        form.classList.remove('is-loading');
+                        if (submitButton && submitButton.isConnected) {
+                            submitButton.innerHTML = originalButton;
+                            submitButton.disabled = false;
+                        }
+                    }
+                }
+            });
         })();
     </script>
 

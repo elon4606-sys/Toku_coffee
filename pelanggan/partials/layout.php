@@ -138,8 +138,9 @@ if (!function_exists('tkE')) {
         return tkUser();
     }
 
-    function ftTableExists($conn, $table)
-    {
+    if (!function_exists('ftTableExists')) {
+        function ftTableExists($conn, $table) {}
+
         $stmt = $conn->prepare("
             SELECT COUNT(*) AS total
             FROM information_schema.tables

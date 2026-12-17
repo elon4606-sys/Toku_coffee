@@ -112,9 +112,8 @@ if ($result) {
     $totalPenjualan = (float)$result->fetch_assoc()['total'];
 }
 
-
 /* =========================================================
-   UPDATE STATUS PESANAN
+   UPDATE STATUS PESANAN - AJAX
 ========================================================= */
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -134,17 +133,151 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'Dibatalkan'
         ];
 
+        $isAjax = (
+            strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') ===
+            'xmlhttprequest'
+        );
+
+        /* Helper response AJAX */
+
+        $sendJson = function ($success, $message, $extra = []) {
+            header('Content-Type: application/json; charset=utf-8');
+
+            echo json_encode(
+                array_merge([
+                    'success' => $success,
+                    'message' => $message
+                ], $extra),
+                JSON_UNESCAPED_UNICODE
+            );
+
+            exit;
+        };
+
         if ($pesananId <= 0) {
 
-            header("Location: orders.php?error=ID pesanan tidak valid");
+            if ($isAjax) {
+                $sendJson(false, 'ID pesanan tidak valid.');
+            }
+
+            header("Location: orders.php?error=" . urlencode('ID pesanan tidak valid'));
             exit;
         }
 
         if (!in_array($statusBaru, $statusValid, true)) {
 
-            header("Location: orders.php?error=Status pesanan tidak valid");
+            if ($isAjax) {
+                $sendJson(false, 'Status pesanan tidak valid.');
+            }
+
+            header("Location: orders.php?error=" . urlencode('Status pesanan tidak valid'));
             exit;
         }
+
+        /* Ambil status lama */
+
+        $stmtLama = $conn->prepare("
+            SELECT status
+            FROM pesanan
+            WHERE id = ?
+            LIMIT 1
+        ");
+
+        if (!$stmtLama) {
+
+            if ($isAjax) {
+                $sendJson(false, 'Gagal memeriksa data pesanan.');
+            }
+
+            header("Location: orders.php?error=" . urlencode('Gagal memeriksa data pesanan'));
+            exit;
+        }
+
+        $stmtLama->bind_param("i", $pesananId);
+        $stmtLama->execute();
+
+        $resultLama = $stmtLama->get_result();
+        $dataLama = $resultLama->fetch_assoc();
+
+        $stmtLama->close();
+
+        if (!$dataLama) {
+
+            if ($isAjax) {
+                $sendJson(false, 'Pesanan tidak ditemukan.');
+            }
+
+            header("Location: orders.php?error=" . urlencode('Pesanan tidak ditemukan'));
+            exit;
+        }
+        $statusLama = $dataLama['status'];
+
+        /* =====================================================
+   VALIDASI KHUSUS STATUS DIKIRIM
+===================================================== */
+
+        if ($statusBaru === 'Dikirim') {
+            $stmtPengiriman = $conn->prepare("
+        SELECT id
+        FROM pengiriman_sales
+        WHERE pesanan_id = ?
+          AND status <> 'Dibatalkan'
+        ORDER BY id DESC
+        LIMIT 1
+    ");
+
+            if (!$stmtPengiriman) {
+
+                if ($isAjax) {
+                    $sendJson(
+                        false,
+                        'Gagal memeriksa penugasan pengiriman.'
+                    );
+                }
+
+                header("Location: orders.php?error=" . urlencode(
+                    'Gagal memeriksa penugasan pengiriman'
+                ));
+                exit;
+            }
+
+            $stmtPengiriman->bind_param("i", $pesananId);
+            $stmtPengiriman->execute();
+
+            $resultPengiriman = $stmtPengiriman->get_result();
+            $dataPengiriman = $resultPengiriman->fetch_assoc();
+
+            $stmtPengiriman->close();
+
+            if (!$dataPengiriman) {
+
+                $pesan = 'Pesanan harus ditugaskan ke jasa pengiriman terlebih dahulu melalui menu Pengiriman.';
+
+                if ($isAjax) {
+                    $sendJson(false, $pesan);
+                }
+
+                header("Location: orders.php?error=" . urlencode($pesan));
+                exit;
+            }
+
+
+            if ($isAjax) {
+                $sendJson(
+                    true,
+                    'Pesanan sudah memiliki penugasan. Silakan kelola status pengiriman melalui halaman Pengiriman.',
+                    [
+                        'redirect' => 'sales.php'
+                    ]
+                );
+            }
+
+            header("Location: sales.php");
+            exit;
+        }
+
+        /* Update status untuk status selain Dikirim */
+        /* Update status */
 
         $stmt = $conn->prepare("
             UPDATE pesanan
@@ -153,37 +286,84 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             WHERE id = ?
         ");
 
-        if ($stmt) {
+        if (!$stmt) {
 
-            $stmt->bind_param(
-                "si",
-                $statusBaru,
-                $pesananId
-            );
+            if ($isAjax) {
+                $sendJson(false, 'Query update tidak dapat diproses.');
+            }
 
-            if ($stmt->execute()) {
+            header("Location: orders.php?error=" . urlencode('Query update tidak dapat diproses'));
+            exit;
+        }
+
+        $stmt->bind_param("si", $statusBaru, $pesananId);
+
+        if ($stmt->execute()) {
+
+            $stmt->close();
+
+            try {
 
                 /* Integrasi inventaris & keuangan otomatis */
+
                 if (function_exists('ftSetelahStatusPesanan')) {
-                    ftSetelahStatusPesanan($conn, $pesananId, $statusBaru);
+                    ftSetelahStatusPesanan(
+                        $conn,
+                        $pesananId,
+                        $statusBaru
+                    );
+                }
+            } catch (Throwable $e) {
+
+                error_log(
+                    'Integrasi status pesanan: ' . $e->getMessage()
+                );
+
+                if ($isAjax) {
+                    $sendJson(
+                        false,
+                        'Status tersimpan, tetapi integrasi inventaris atau keuangan mengalami kendala.',
+                        [
+                            'pesanan_id' => $pesananId,
+                            'status' => $statusBaru,
+                            'old_status' => $statusLama,
+                            'status_class' => statusClassOrder($statusBaru)
+                        ]
+                    );
                 }
 
-                header("Location: orders.php?success=Status pesanan berhasil diperbarui");
-                exit;
-            } else {
-
-                header("Location: orders.php?error=Gagal memperbarui status pesanan");
+                header("Location: orders.php?error=" . urlencode('Status tersimpan, tetapi integrasi mengalami kendala'));
                 exit;
             }
+
+            if ($isAjax) {
+                $sendJson(
+                    true,
+                    'Status pesanan berhasil diperbarui.',
+                    [
+                        'pesanan_id' => $pesananId,
+                        'status' => $statusBaru,
+                        'old_status' => $statusLama,
+                        'status_class' => statusClassOrder($statusBaru)
+                    ]
+                );
+            }
+
+            header("Location: orders.php?success=" . urlencode('Status pesanan berhasil diperbarui'));
+            exit;
         } else {
 
-            header("Location: orders.php?error=Query update tidak dapat diproses");
+            $stmt->close();
+
+            if ($isAjax) {
+                $sendJson(false, 'Gagal memperbarui status pesanan.');
+            }
+
+            header("Location: orders.php?error=" . urlencode('Gagal memperbarui status pesanan'));
             exit;
         }
     }
 }
-
-
 /* =========================================================
    FILTER DATA
 ========================================================= */
@@ -206,6 +386,7 @@ $sql = "
         p.tanggal_pesanan,
         p.total,
         p.status,
+        p.status_pembayaran,
         p.alamat_pengiriman,
         p.catatan,
         u.full_name AS customer,
@@ -1439,6 +1620,21 @@ $errorMessage = $_GET['error'] ?? '';
 
         }
 
+        .status.lunas {
+            color: var(--green);
+            background: #eaf7ed;
+            border-color: var(--green);
+        }
+
+        .status.belum-dibayar {
+            color: var(--red);
+            background: #fff0ef;
+        }
+
+        .status.pending {
+            color: var(--orange);
+            background: #fff7e9;
+        }
 
         /* =====================================================
            ACTION
@@ -2420,10 +2616,8 @@ $errorMessage = $_GET['error'] ?? '';
 
                     <div>
 
-                        <h3>
-
+                        <h3 id="totalPesanan">
                             <?= number_format($totalPesanan) ?>
-
                         </h3>
 
                         <p>
@@ -2454,10 +2648,8 @@ $errorMessage = $_GET['error'] ?? '';
 
                     <div>
 
-                        <h3>
-
+                        <h3 id="pesananMenunggu">
                             <?= number_format($pesananMenunggu) ?>
-
                         </h3>
 
                         <p>
@@ -2488,7 +2680,7 @@ $errorMessage = $_GET['error'] ?? '';
 
                     <div>
 
-                        <h3>
+                        <h3 id="pesananDiproses">
 
                             <?= number_format($pesananDiproses) ?>
 
@@ -2522,10 +2714,8 @@ $errorMessage = $_GET['error'] ?? '';
 
                     <div>
 
-                        <h3>
-
+                        <h3 id="pesananSelesai">
                             <?= number_format($pesananSelesai) ?>
-
                         </h3>
 
                         <p>
@@ -2665,223 +2855,140 @@ $errorMessage = $_GET['error'] ?? '';
                     <table>
 
 
-                        <thead>
-
-                            <tr>
-
-                                <th>
-                                    Invoice
-                                </th>
-
-                                <th>
-                                    Pelanggan
-                                </th>
-
-                                <th>
-                                    Tanggal
-                                </th>
-
-                                <th>
-                                    Total
-                                </th>
-
-                                <th>
-                                    Status
-                                </th>
-
-                                <th>
-                                    Aksi
-                                </th>
-
-                            </tr>
-
-                        </thead>
+                        <tr>
+                            <th>Invoice</th>
+                            <th>Pelanggan</th>
+                            <th>Tanggal</th>
+                            <th>Total</th>
+                            <th>Status Pesanan</th>
+                            <th>Status Pembayaran</th>
+                            <th>Aksi</th>
+                        </tr>
 
 
                         <tbody>
-
-
                             <?php if (!empty($orders)): ?>
-
 
                                 <?php foreach ($orders as $order): ?>
 
-
-                                    <tr>
-
+                                    <tr
+                                        data-order-id="<?= (int)$order['id'] ?>"
+                                        data-order-status="<?= eOrder($order['status']) ?>">
 
                                         <!-- INVOICE -->
-
                                         <td>
-
                                             <span class="invoice">
-
-                                                <?= eOrder(
-                                                    $order['invoice']
-                                                ) ?>
-
+                                                <?= eOrder($order['invoice']) ?>
                                             </span>
-
                                         </td>
-
 
                                         <!-- CUSTOMER -->
-
                                         <td>
-
                                             <span class="customer-name">
-
-                                                <?= eOrder(
-                                                    $order['customer']
-                                                        ?: 'Customer'
-                                                ) ?>
-
+                                                <?= eOrder($order['customer'] ?: 'Customer') ?>
                                             </span>
 
-
                                             <?php if (!empty($order['email'])): ?>
-
                                                 <span class="customer-email">
-
-                                                    <?= eOrder(
-                                                        $order['email']
-                                                    ) ?>
-
+                                                    <?= eOrder($order['email']) ?>
                                                 </span>
-
                                             <?php endif; ?>
-
                                         </td>
 
-
                                         <!-- DATE -->
-
                                         <td>
-
                                             <?= eOrder(
                                                 date(
                                                     'd M Y H:i',
-                                                    strtotime(
-                                                        $order['tanggal_pesanan']
-                                                    )
+                                                    strtotime($order['tanggal_pesanan'])
                                                 )
                                             ) ?>
-
                                         </td>
-
 
                                         <!-- TOTAL -->
-
                                         <td>
-
                                             <span class="order-total">
-
-                                                <?= rupiahOrder(
-                                                    $order['total']
-                                                ) ?>
-
+                                                <?= rupiahOrder($order['total']) ?>
                                             </span>
-
                                         </td>
 
-
-                                        <!-- STATUS -->
-
+                                        <!-- STATUS PESANAN -->
                                         <td>
-
                                             <span
-                                                class="status <?= eOrder(
-                                                                    statusClassOrder(
-                                                                        $order['status']
-                                                                    )
-                                                                ) ?>">
-
-                                                <?= eOrder(
-                                                    $order['status']
-                                                ) ?>
-
+                                                class="status <?= eOrder(statusClassOrder($order['status'])) ?>"
+                                                data-order-status-badge>
+                                                <?= eOrder($order['status']) ?>
                                             </span>
-
                                         </td>
 
+                                        <!-- STATUS PEMBAYARAN -->
+                                        <td>
+                                            <?php
+                                            $statusPembayaran = strtolower(
+                                                trim($order['status_pembayaran'] ?? '')
+                                            );
+
+                                            if (in_array($statusPembayaran, ['lunas', 'paid', 'dibayar'], true)) {
+                                                $labelPembayaran = 'Lunas';
+                                                $classPembayaran = 'lunas';
+                                            } elseif (in_array($statusPembayaran, ['pending', 'menunggu'], true)) {
+                                                $labelPembayaran = 'Menunggu';
+                                                $classPembayaran = 'pending';
+                                            } else {
+                                                $labelPembayaran = 'Belum Dibayar';
+                                                $classPembayaran = 'belum-dibayar';
+                                            }
+                                            ?>
+
+                                            <span class="status <?= $classPembayaran ?>">
+                                                <?= eOrder($labelPembayaran) ?>
+                                            </span>
+                                        </td>
 
                                         <!-- ACTION -->
-
                                         <td>
-
                                             <div class="action-group">
-
 
                                                 <button
                                                     type="button"
                                                     class="action-btn"
                                                     title="Detail"
                                                     onclick='showOrder(
-                                                    <?= json_encode(
-                                                        $order,
-                                                        JSON_HEX_TAG |
-                                                            JSON_HEX_APOS |
-                                                            JSON_HEX_QUOT |
-                                                            JSON_HEX_AMP
-                                                    ) ?>
-                                                )'>
-
+                                <?= json_encode(
+                                        $order,
+                                        JSON_HEX_TAG |
+                                            JSON_HEX_APOS |
+                                            JSON_HEX_QUOT |
+                                            JSON_HEX_AMP
+                                    ) ?>
+                            )'>
                                                     <i class="fas fa-eye"></i>
-
                                                 </button>
-
 
                                                 <button
                                                     type="button"
                                                     class="action-btn"
                                                     title="Ubah Status"
                                                     onclick='showStatus(
-                                                    <?= json_encode(
-                                                        $order,
-                                                        JSON_HEX_TAG |
-                                                            JSON_HEX_APOS |
-                                                            JSON_HEX_QUOT |
-                                                            JSON_HEX_AMP
-                                                    ) ?>
-                                                )'>
-
+                                <?= json_encode(
+                                        $order,
+                                        JSON_HEX_TAG |
+                                            JSON_HEX_APOS |
+                                            JSON_HEX_QUOT |
+                                            JSON_HEX_AMP
+                                    ) ?>
+                            )'>
                                                     <i class="fas fa-pen"></i>
-
                                                 </button>
 
-
                                             </div>
-
                                         </td>
-
 
                                     </tr>
 
-
                                 <?php endforeach; ?>
 
-
-                            <?php else: ?>
-
-
-                                <tr>
-
-                                    <td
-                                        colspan="6"
-                                        class="empty">
-
-                                        <i class="fas fa-receipt"></i>
-
-                                        Belum ada pesanan yang ditemukan.
-
-                                    </td>
-
-                                </tr>
-
-
                             <?php endif; ?>
-
-
                         </tbody>
 
 
@@ -3417,6 +3524,199 @@ $errorMessage = $_GET['error'] ?? '';
                 .toLocaleString(
                     'id-ID'
                 );
+
+        }
+
+
+        /* =====================================================
+           AJAX UPDATE STATUS PESANAN
+        ===================================================== */
+
+        document.querySelector('.status-form').addEventListener(
+            'submit',
+            async function(event) {
+
+                event.preventDefault();
+
+                const form = this;
+
+                const submitButton = form.querySelector(
+                    'button[type="submit"]'
+                );
+
+                const originalButton = submitButton.innerHTML;
+
+                submitButton.disabled = true;
+
+                submitButton.innerHTML =
+                    '<i class="fas fa-spinner fa-spin"></i> Menyimpan...';
+
+                try {
+
+                    const response = await fetch(window.location.href, {
+                        method: 'POST',
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: new FormData(form)
+                    });
+
+                    const result = await response.json();
+
+                    if (!response.ok) {
+                        throw new Error(
+                            result.message || 'Server mengalami kesalahan.'
+                        );
+                    }
+
+
+                    if (result.redirect) {
+
+                        alert(
+                            result.message ||
+                            'Silakan kelola pengiriman terlebih dahulu.'
+                        );
+
+                        window.location.href = result.redirect;
+
+                        return;
+                    }
+
+                    /*
+                     * UPDATE TAMPILAN TABEL
+                     */
+                    if (result.pesanan_id && result.status) {
+
+                        const row = document.querySelector(
+                            `tr[data-order-id="${result.pesanan_id}"]`
+                        );
+
+                        if (row) {
+
+                            const badge = row.querySelector(
+                                '[data-order-status-badge]'
+                            );
+
+                            const statusLama = row.dataset.orderStatus;
+                            const statusBaru = result.status;
+
+                            /*
+                             * UPDATE BADGE STATUS
+                             */
+
+                            if (badge) {
+
+                                badge.textContent = statusBaru;
+
+                                badge.className =
+                                    'status ' +
+                                    (
+                                        result.status_class ||
+                                        statusBaru.toLowerCase().replace(/\s+/g, '-')
+                                    );
+
+                            }
+
+                            /*
+                             * UPDATE DATA STATUS BARIS
+                             */
+
+                            row.dataset.orderStatus = statusBaru;
+
+                            /*
+                             * UPDATE STATISTIK
+                             */
+
+                            if (statusLama !== statusBaru) {
+
+                                ubahStatistik(statusLama, -1);
+
+                                ubahStatistik(statusBaru, 1);
+
+                            }
+
+                        }
+
+                        /*
+                         * TUTUP MODAL
+                         */
+
+                        closeModal('statusModal');
+
+                    }
+
+                    /*
+                     * NOTIFIKASI HASIL
+                     */
+
+                    if (result.success) {
+
+                        alert(
+                            result.message ||
+                            'Status pesanan berhasil diperbarui.'
+                        );
+
+                    } else {
+
+                        alert(
+                            result.message ||
+                            'Terjadi kendala saat memperbarui status.'
+                        );
+
+                    }
+
+                } catch (error) {
+
+                    console.error('AJAX Error:', error);
+
+                    alert(
+                        error.message ||
+                        'Terjadi kesalahan saat menghubungi server.'
+                    );
+
+                } finally {
+
+                    submitButton.disabled = false;
+
+                    submitButton.innerHTML = originalButton;
+
+                }
+
+            }
+        );
+
+        /* =====================================================
+           UBAH STATISTIK
+        ===================================================== */
+
+        function ubahStatistik(status, perubahan) {
+
+            const daftarStatistik = {
+
+                'Menunggu': 'pesananMenunggu',
+
+                'Diproses': 'pesananDiproses',
+
+                'Selesai': 'pesananSelesai'
+
+            };
+
+            const elementId = daftarStatistik[status];
+
+            if (!elementId) return;
+
+            const element = document.getElementById(elementId);
+
+            if (!element) return;
+
+            const angka = parseInt(
+                element.textContent.replace(/\D/g, '')
+            ) || 0;
+
+            element.textContent = Math.max(
+                0,
+                angka + perubahan
+            ).toLocaleString('id-ID');
 
         }
     </script>

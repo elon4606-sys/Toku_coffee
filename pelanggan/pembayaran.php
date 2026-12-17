@@ -898,6 +898,30 @@ if (
 
             $conn->commit();
 
+
+            if (function_exists('createNotification')) {
+                try {
+                    createNotification(
+                        $conn,
+                        'Pesanan Baru Masuk',
+                        'Pesanan baru dari ' . $nama . ' dengan invoice ' . $invoice,
+                        'order',
+                        'fa-shopping-bag',
+                        'orders.php'
+                    );
+                } catch (Throwable $notificationError) {
+                    error_log(
+                        'Notifikasi pesanan Midtrans: ' .
+                            $notificationError->getMessage()
+                    );
+                }
+            }
+
+            $_SESSION['midtrans_pending'] = [
+                'invoice' => $invoice,
+                'pesanan_id' => $pesananId
+            ];
+
             $_SESSION['midtrans_pending'] = [
                 'invoice' => $invoice,
                 'pesanan_id' => $pesananId

@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../config/koneksi.php';
 require_once __DIR__ . '/../config/session.php';
+require_once __DIR__ . '/../config/midtrans.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -30,21 +31,12 @@ if ($role !== 'customer') {
 
 function e($value)
 {
-    return htmlspecialchars(
-        (string) $value,
-        ENT_QUOTES,
-        'UTF-8'
-    );
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 }
 
 function rupiah($angka)
 {
-    return 'Rp ' . number_format(
-        (float) $angka,
-        0,
-        ',',
-        '.'
-    );
+    return 'Rp ' . number_format((float) $angka, 0, ',', '.');
 }
 
 function validPaymentUrl($url)
@@ -57,23 +49,14 @@ function validPaymentUrl($url)
 
     $scheme = strtolower(parse_url($url, PHP_URL_SCHEME) ?? '');
 
-    return in_array($scheme, ['http', 'https'], true)
-        ? $url
-        : '';
+    return in_array($scheme, ['http', 'https'], true) ? $url : '';
 }
 
 /* =========================================================
    STATUS PEMBAYARAN
 ========================================================= */
 
-$statusLunas = [
-    'settlement',
-    'capture',
-    'success',
-    'paid',
-    'lunas',
-    'dibayar'
-];
+$statusLunas = ['settlement', 'capture', 'success', 'paid', 'lunas', 'dibayar'];
 
 $statusGagal = [
     'deny',
@@ -99,39 +82,111 @@ function cekStatusPembayaran($pesanan, $statusLunas, $statusGagal)
 
     foreach ($daftarStatus as $status) {
         if (in_array($status, $statusLunas, true)) {
-            return [
-                'status' => $status,
-                'paid' => true,
-                'failed' => false
-            ];
+            return ['status' => $status, 'paid' => true, 'failed' => false];
         }
     }
 
     foreach ($daftarStatus as $status) {
         if (in_array($status, $statusGagal, true)) {
-            return [
-                'status' => $status,
-                'paid' => false,
-                'failed' => true
-            ];
+            return ['status' => $status, 'paid' => false, 'failed' => true];
         }
     }
 
     foreach ($daftarStatus as $status) {
         if ($status !== '') {
-            return [
-                'status' => $status,
-                'paid' => false,
-                'failed' => false
-            ];
+            return ['status' => $status, 'paid' => false, 'failed' => false];
         }
     }
 
-    return [
-        'status' => 'pending',
-        'paid' => false,
-        'failed' => false
+    return ['status' => 'pending', 'paid' => false, 'failed' => false];
+}
+
+/* =========================================================
+   HELPER MIDTRANS: DETEKSI BANK & BUAT TRANSAKSI
+========================================================= */
+
+function deteksiBank($pesanan, $metode)
+{
+    $sumber = strtolower(($pesanan['bank'] ?? '') . ' ' . $metode);
+
+    foreach (['bca', 'bni', 'bri', 'cimb', 'permata', 'mandiri'] as $b) {
+        if (preg_match('/\b' . $b . '\b/', $sumber)) {
+            return $b;
+        }
+    }
+
+    return 'bca'; // default sandbox
+}
+
+function buatTransaksiMidtrans($pesanan, $metode, $total)
+{
+    $invoice = (string) $pesanan['invoice'];
+
+    $isQRIS = stripos($metode, 'QRIS') !== false;
+    $isEwallet = stripos($metode, 'E-Wallet') !== false;
+    $isTransferBank = (
+        stripos($metode, 'Transfer Bank') !== false
+        || preg_match('/\bVA\b/i', $metode)
+    );
+
+    $nama = $_SESSION['nama'] ?? $_SESSION['username'] ?? 'Pelanggan';
+    $email = $_SESSION['email'] ?? '';
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $email = 'pelanggan@example.com';
+    }
+
+    $params = [
+        'transaction_details' => [
+            'order_id' => $invoice, 
+            'gross_amount' => (int) round($total),
+        ],
+        'customer_details' => [
+            'first_name' => (string) $nama,
+            'email' => $email,
+        ],
+        'custom_expiry' => [
+            'expiry_duration' => 60,
+            'unit' => 'minute',
+        ],
     ];
+
+    if ($isQRIS) {
+
+        $params['payment_type'] = 'qris';
+        $params['qris'] = ['acquirer' => 'gopay'];
+    } elseif ($isTransferBank) {
+
+        $bank = deteksiBank($pesanan, $metode);
+
+        if ($bank === 'mandiri') {
+            $params['payment_type'] = 'echannel';
+            $params['echannel'] = [
+                'bill_info1' => 'Pembayaran:',
+                'bill_info2' => 'Toku Coffee',
+            ];
+        } elseif ($bank === 'permata') {
+            $params['payment_type'] = 'permata';
+        } else {
+            $params['payment_type'] = 'bank_transfer';
+            $params['bank_transfer'] = ['bank' => $bank];
+        }
+    } elseif ($isEwallet) {
+
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $baseUrl = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')
+            . rtrim(dirname($_SERVER['SCRIPT_NAME']), '/');
+
+        $params['payment_type'] = 'gopay';
+        $params['gopay'] = [
+            'enable_callback' => true,
+            'callback_url' => $baseUrl . '/menunggu-pembayaran.php?invoice=' . urlencode($invoice),
+        ];
+    } else {
+        return null; // metode tidak dikenal
+    }
+
+    return \Midtrans\CoreApi::charge($params);
 }
 
 /* =========================================================
@@ -185,16 +240,13 @@ function ambilPesanan($conn, $invoice, $userId)
     $stmt = $conn->prepare($sql);
 
     if (!$stmt) {
-        throw new Exception(
-            'Gagal mengambil pesanan: ' . $conn->error
-        );
+        throw new Exception('Gagal mengambil pesanan: ' . $conn->error);
     }
 
     $stmt->bind_param("si", $invoice, $userId);
     $stmt->execute();
 
-    $result = $stmt->get_result();
-    $pesanan = $result->fetch_assoc();
+    $pesanan = $stmt->get_result()->fetch_assoc();
 
     $stmt->close();
 
@@ -206,11 +258,7 @@ function ambilPesanan($conn, $invoice, $userId)
 ========================================================= */
 
 try {
-    $pesanan = ambilPesanan(
-        $conn,
-        $invoice,
-        $userId
-    );
+    $pesanan = ambilPesanan($conn, $invoice, $userId);
 } catch (Throwable $e) {
     error_log($e->getMessage());
     http_response_code(500);
@@ -222,40 +270,34 @@ if (!$pesanan) {
     exit('Pesanan tidak ditemukan atau bukan milik akun Anda.');
 }
 
+$pesananId = (int) $pesanan['id'];
+
 /* =========================================================
    AJAX STATUS CHECK
+   (sekarang juga menanyakan status langsung ke Midtrans)
 ========================================================= */
 
-if (
-    isset($_GET['ajax']) &&
-    $_GET['ajax'] === 'status'
-) {
+if (isset($_GET['ajax']) && $_GET['ajax'] === 'status') {
+
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store, no-cache, must-revalidate');
 
     try {
-        $dataTerbaru = ambilPesanan(
-            $conn,
-            $invoice,
-            $userId
-        );
+        $cek = cekStatusPembayaran($pesanan, $statusLunas, $statusGagal);
+
+        if (!$cek['paid'] && !$cek['failed']) {
+            sinkronStatusMidtrans($conn, $pesananId, $invoice);
+        }
+
+        $dataTerbaru = ambilPesanan($conn, $invoice, $userId);
 
         if (!$dataTerbaru) {
             http_response_code(404);
-
-            echo json_encode([
-                'success' => false,
-                'message' => 'Pesanan tidak ditemukan.'
-            ]);
-
+            echo json_encode(['success' => false, 'message' => 'Pesanan tidak ditemukan.']);
             exit;
         }
 
-        $statusTerbaru = cekStatusPembayaran(
-            $dataTerbaru,
-            $statusLunas,
-            $statusGagal
-        );
+        $statusTerbaru = cekStatusPembayaran($dataTerbaru, $statusLunas, $statusGagal);
 
         echo json_encode([
             'success' => true,
@@ -268,20 +310,15 @@ if (
 
         http_response_code(500);
 
-        echo json_encode([
-            'success' => false,
-            'message' => 'Gagal memeriksa status pembayaran.'
-        ]);
+        echo json_encode(['success' => false, 'message' => 'Gagal memeriksa status pembayaran.']);
     }
 
     exit;
 }
 
 /* =========================================================
-   DATA PESANAN
+   DATA PESANAN & METODE
 ========================================================= */
-
-$pesananId = (int) $pesanan['id'];
 
 $total = (float) (
     $pesanan['pembayaran_jumlah']
@@ -295,23 +332,68 @@ $metode = trim(
         ?? 'Belum ditentukan'
 );
 
-$statusData = cekStatusPembayaran(
-    $pesanan,
-    $statusLunas,
-    $statusGagal
+$isQRIS = stripos($metode, 'QRIS') !== false;
+
+$isTransferBank = (
+    stripos($metode, 'Transfer Bank') !== false
+    || preg_match('/\bVA\b/i', $metode)
 );
+
+$isEwallet = stripos($metode, 'E-Wallet') !== false;
+
+/* =========================================================
+   BUAT TRANSAKSI MIDTRANS (SEKALI SAJA) + SINKRON STATUS
+========================================================= */
+
+$errorMidtrans = '';
+$statusData = cekStatusPembayaran($pesanan, $statusLunas, $statusGagal);
+
+if (!$statusData['paid'] && !$statusData['failed']) {
+
+    // 1. Charge ke Midtrans jika data pembayaran belum ada
+    if (trim((string) ($pesanan['qris_string'] ?? '')) === '') {
+
+        try {
+            $res = buatTransaksiMidtrans($pesanan, $metode, $total);
+
+            if ($res === null) {
+                $errorMidtrans = 'Metode pembayaran belum didukung.';
+            } else {
+                $json = json_encode($res);
+                $trxStatus = strtolower((string) ($res->transaction_status ?? 'pending'));
+
+                $stmt = $conn->prepare("
+                    UPDATE pesanan
+                    SET qris_string = ?, midtrans_transaction_status = ?
+                    WHERE id = ?
+                ");
+                $stmt->bind_param("ssi", $json, $trxStatus, $pesananId);
+                $stmt->execute();
+                $stmt->close();
+            }
+        } catch (Throwable $ex) {
+            error_log('Midtrans charge gagal: ' . $ex->getMessage());
+            $errorMidtrans = 'Gagal membuat transaksi pembayaran. Silakan coba muat ulang halaman atau hubungi admin.';
+        }
+    }
+
+    // 2. Tanya status terbaru ke Midtrans
+    sinkronStatusMidtrans($conn, $pesananId, $invoice);
+
+    // 3. Muat ulang data pesanan
+    $pesanan = ambilPesanan($conn, $invoice, $userId) ?: $pesanan;
+    $statusData = cekStatusPembayaran($pesanan, $statusLunas, $statusGagal);
+}
 
 $isPaid = $statusData['paid'];
 $isFailed = $statusData['failed'];
 $statusNormal = $statusData['status'];
+if ($isPaid) {
+    $_SESSION['keranjang'] = [];
+}
 
-/* =========================================================
-   PARSING METADATA MIDTRANS
-========================================================= */
 
-$qrisString = trim(
-    (string) ($pesanan['qris_string'] ?? '')
-);
+$qrisString = trim((string) ($pesanan['qris_string'] ?? ''));
 
 $paymentData = [];
 
@@ -327,39 +409,19 @@ if ($qrisString !== '') {
    DATA VIRTUAL ACCOUNT
 ========================================================= */
 
-$vaNumber = trim(
-    (string) (
-        $paymentData['va_number']
-        ?? $pesanan['va_number']
-        ?? $pesanan['nomor_va']
-        ?? $pesanan['permata_va_number']
-        ?? ''
-    )
-);
+$vaNumber = trim((string) (
+    $paymentData['va_number']
+    ?? $pesanan['va_number']
+    ?? $pesanan['nomor_va']
+    ?? $pesanan['permata_va_number']
+    ?? ''
+));
 
-$billKey = trim(
-    (string) (
-        $paymentData['bill_key']
-        ?? $pesanan['bill_key']
-        ?? ''
-    )
-);
+$billKey = trim((string) ($paymentData['bill_key'] ?? $pesanan['bill_key'] ?? ''));
 
-$billerCode = trim(
-    (string) (
-        $paymentData['biller_code']
-        ?? $pesanan['biller_code']
-        ?? ''
-    )
-);
+$billerCode = trim((string) ($paymentData['biller_code'] ?? $pesanan['biller_code'] ?? ''));
 
-$bank = trim(
-    (string) (
-        $paymentData['bank']
-        ?? $pesanan['bank']
-        ?? ''
-    )
-);
+$bank = trim((string) ($paymentData['bank'] ?? $pesanan['bank'] ?? ''));
 
 /* =========================================================
    FALLBACK FORMAT RESPONS MIDTRANS ASLI
@@ -371,37 +433,30 @@ if (
     !empty($paymentData['va_numbers']) &&
     is_array($paymentData['va_numbers'])
 ) {
-    $vaNumber = trim(
-        (string) (
-            $paymentData['va_numbers'][0]['va_number'] ?? ''
-        )
-    );
-
-    $bank = trim(
-        (string) (
-            $paymentData['va_numbers'][0]['bank'] ?? $bank
-        )
-    );
+    $vaNumber = trim((string) ($paymentData['va_numbers'][0]['va_number'] ?? ''));
+    $bank = trim((string) ($paymentData['va_numbers'][0]['bank'] ?? $bank));
 }
 
 // Permata VA
 if ($vaNumber === '') {
-    $vaNumber = trim(
-        (string) ($paymentData['permata_va_number'] ?? '')
-    );
+    $vaNumber = trim((string) ($paymentData['permata_va_number'] ?? ''));
+
+    if ($vaNumber !== '' && $bank === '') {
+        $bank = 'permata';
+    }
 }
 
 // Mandiri Bill Payment
 if ($billKey === '') {
-    $billKey = trim(
-        (string) ($paymentData['bill_key'] ?? '')
-    );
+    $billKey = trim((string) ($paymentData['bill_key'] ?? ''));
 }
 
 if ($billerCode === '') {
-    $billerCode = trim(
-        (string) ($paymentData['biller_code'] ?? '')
-    );
+    $billerCode = trim((string) ($paymentData['biller_code'] ?? ''));
+}
+
+if ($billKey !== '' && $bank === '') {
+    $bank = 'mandiri';
 }
 
 /* =========================================================
@@ -409,16 +464,12 @@ if ($billerCode === '') {
 ========================================================= */
 
 if ($vaNumber === '' && $billKey === '') {
-    $paymentId = trim(
-        (string) ($pesanan['payment_id'] ?? '')
-    );
+    $paymentId = trim((string) ($pesanan['payment_id'] ?? ''));
 
     if ($paymentId !== '') {
         if ($billerCode !== '') {
             $billKey = $paymentId;
-        } elseif (
-            stripos($metode, 'Transfer Bank') !== false
-        ) {
+        } elseif (stripos($metode, 'Transfer Bank') !== false) {
             $vaNumber = $paymentId;
         }
     }
@@ -434,62 +485,37 @@ $qrImageUrl = validPaymentUrl(
         ?? ''
 );
 
-$qrPayload = trim(
-    (string) (
-        $paymentData['qr_string']
-        ?? $paymentData['qr_payload']
-        ?? $paymentData['payload']
-        ?? ''
-    )
-);
+$qrPayload = trim((string) (
+    $paymentData['qr_string']
+    ?? $paymentData['qr_payload']
+    ?? $paymentData['payload']
+    ?? ''
+));
 
-$deeplinkUrl = validPaymentUrl(
-    $paymentData['deeplink_url'] ?? ''
-);
+$deeplinkUrl = validPaymentUrl($paymentData['deeplink_url'] ?? '');
 
 // Fallback membaca actions respons Core API.
-if (
-    isset($paymentData['actions']) &&
-    is_array($paymentData['actions'])
-) {
+if (isset($paymentData['actions']) && is_array($paymentData['actions'])) {
+
     foreach ($paymentData['actions'] as $action) {
 
-        $actionName = strtolower(
-            trim($action['name'] ?? '')
-        );
+        $actionName = strtolower(trim($action['name'] ?? ''));
+        $actionUrl = validPaymentUrl($action['url'] ?? '');
 
-        $actionUrl = validPaymentUrl(
-            $action['url'] ?? ''
-        );
-
-        if (
-            $actionName === 'generate-qr-code' &&
-            $qrImageUrl === ''
-        ) {
+        if ($actionName === 'generate-qr-code' && $qrImageUrl === '') {
             $qrImageUrl = $actionUrl;
         }
 
-        if (
-            $actionName === 'deeplink-redirect' &&
-            $deeplinkUrl === ''
-        ) {
+        if ($actionName === 'deeplink-redirect' && $deeplinkUrl === '') {
             $deeplinkUrl = $actionUrl;
         }
     }
 }
 
-/* =========================================================
-   NORMALISASI METODE
-========================================================= */
-
-$isQRIS = stripos($metode, 'QRIS') !== false;
-
-$isTransferBank = (
-    stripos($metode, 'Transfer Bank') !== false
-    || stripos($metode, 'VA') !== false
-);
-
-$isEwallet = stripos($metode, 'E-Wallet') !== false;
+// Untuk QRIS, utamakan qr_string (dirender di browser) bila tersedia.
+if ($isQRIS && $qrPayload !== '') {
+    $qrImageUrl = '';
+}
 
 /* =========================================================
    STATUS TAMPILAN
@@ -923,6 +949,35 @@ if ($isPaid) {
             margin-top: 3px;
         }
 
+        .error-note {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            margin-top: 20px;
+            padding: 14px;
+            color: #a63a3a;
+            background: #fff0f0;
+            border-radius: 10px;
+            font-size: 11px;
+            line-height: 1.7;
+        }
+
+        .error-note i {
+            flex-shrink: 0;
+            margin-top: 3px;
+        }
+
+        .sandbox-note {
+            margin-top: 14px;
+            padding: 14px;
+            color: #3e6040;
+            background: var(--primary-light);
+            border-radius: 10px;
+            font-size: 11px;
+            line-height: 1.7;
+            text-align: center;
+        }
+
         .actions {
             display: flex;
             flex-direction: column;
@@ -1210,6 +1265,15 @@ if ($isPaid) {
 
                     <?php if (!$isPaid && !$isFailed): ?>
 
+                        <?php if ($errorMidtrans !== ''): ?>
+
+                            <div class="error-note">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                                <div><?= e($errorMidtrans) ?></div>
+                            </div>
+
+                        <?php endif; ?>
+
                         <section class="instruction">
 
                             <?php if ($isQRIS): ?>
@@ -1430,6 +1494,19 @@ if ($isPaid) {
 
                         </section>
 
+                        <?php if (!MIDTRANS_IS_PRODUCTION): ?>
+
+                            <div class="sandbox-note">
+                                <i class="fa-solid fa-flask"></i>
+                                Mode <strong>Sandbox</strong>: bayar lewat
+                                <a href="https://simulator.sandbox.midtrans.com/" target="_blank" rel="noopener">
+                                    Midtrans Payment Simulator
+                                </a>
+                                dengan memasukkan nomor VA / QR di atas.
+                            </div>
+
+                        <?php endif; ?>
+
                         <div class="waiting-note">
 
                             <i class="fa-solid fa-circle-info"></i>
@@ -1510,22 +1587,14 @@ if ($isPaid) {
 
     <!-- QR CODE LIBRARY -->
 
-    <?php if (
-        !$isPaid &&
-        !$isFailed &&
-        $isQRIS &&
-        $qrPayload !== ''
-    ): ?>
+    <?php if (!$isPaid && !$isFailed && $isQRIS && $qrPayload !== ''): ?>
 
         <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
         <script>
             const qrPayload = <?= json_encode(
                                     $qrPayload,
-                                    JSON_HEX_TAG |
-                                        JSON_HEX_APOS |
-                                        JSON_HEX_QUOT |
-                                        JSON_HEX_AMP
+                                    JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP
                                 ) ?>;
 
             if (document.getElementById('qrcode') && typeof QRCode !== 'undefined') {
@@ -1545,13 +1614,11 @@ if ($isPaid) {
     <script>
         const invoice = <?= json_encode(
                             $invoice,
-                            JSON_HEX_TAG |
-                                JSON_HEX_APOS |
-                                JSON_HEX_QUOT |
-                                JSON_HEX_AMP
+                            JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP
                         ) ?>;
 
         let isChecking = false;
+        let paymentCheckTimer = null;
 
         /* =========================================
            SALIN TEKS
@@ -1653,13 +1720,17 @@ if ($isPaid) {
                 }
 
                 if (result.paid || result.failed) {
+                    if (paymentCheckTimer) {
+                        clearInterval(paymentCheckTimer);
+                        paymentCheckTimer = null;
+                    }
                     window.location.reload();
                     return;
                 }
 
             } catch (error) {
 
-                console.error(error);
+                console.error('Pengecekan status Midtrans:', error);
 
             } finally {
 
@@ -1679,7 +1750,9 @@ if ($isPaid) {
 
         <?php if (!$isPaid && !$isFailed): ?>
 
-            setInterval(checkPaymentStatus, 5000);
+            // Cek pertama setelah halaman siap, lalu ulangi setiap 5 detik.
+            checkPaymentStatus();
+            paymentCheckTimer = setInterval(checkPaymentStatus, 5000);
 
         <?php endif; ?>
     </script>
